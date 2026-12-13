@@ -68,6 +68,7 @@ input,select{min-height:48px;font-size:16px;border:1px solid var(--line);border-
 <header class="board" id="board"></header>
 <nav class="tabs" id="tabs">
   <button data-a="tab" data-v="score">Score</button>
+  <button data-a="tab" data-v="detail">Game Detail</button>
   <button data-a="tab" data-v="summary">Summary</button>
   <button data-a="tab" data-v="season">Season</button>
   <button data-a="tab" data-v="data">Data</button>
@@ -117,6 +118,11 @@ h3{font-size:16px;margin:16px 0 8px}
 .card.empty{color:var(--mut);font-size:13px;cursor:default;border-style:dashed}
 .card .ob{margin-top:6px;min-height:40px;border-color:var(--out);color:var(--out);font-size:14px}
 .card .ob.on{background:var(--out);color:#fff}
+.card.fout{border-color:var(--out);background:var(--outbg)}
+.card.fout .jer{opacity:.55}
+.fob{position:absolute;top:55%;left:4px;right:4px;background:var(--out);color:#fff;font-weight:800;font-size:12px;letter-spacing:.04em;border-radius:6px;padding:3px 0;transform:rotate(-8deg);pointer-events:none}
+.card .rb{margin-top:6px;min-height:40px;background:var(--out);border-color:var(--out);color:#fff;font-size:14px}
+.row.fout{opacity:.6}
 .fw{color:#b07800;font-weight:700}.fo{color:var(--out);font-weight:800}
 .selp{display:flex;align-items:baseline;gap:10px;flex-wrap:wrap;margin:2px 0 10px}
 .selp .big{font-size:26px;font-weight:800}
@@ -239,7 +245,7 @@ function freshGame(keep){
 }
 function fresh(){
   const g=freshGame();
-  return{v:1,settings:{team:'',short:'',warn:3,out:5,bonus:5,colors:{us:'#d9480f',opp:'#a51d1d',usNum:'',theme:'auto'}},roster:[],log:[],opps:[],g,ui:{team:0,tab:'score',instant:false,rot:2,edTeam:0,edPer:0,minus:false,sumPer:-1},lastBackup:null};
+  return{v:1,settings:{team:'',short:'',warn:3,out:5,bonus:5,forceSub:true,colors:{us:'#d9480f',opp:'#a51d1d',usNum:'',theme:'auto'}},roster:[],log:[],opps:[],g,ui:{team:0,tab:'score',instant:false,rot:2,edTeam:0,edPer:0,minus:false,sumPer:-1},lastBackup:null};
 }
 let S;
 const ORIG_THEME=document.documentElement.dataset.theme;
@@ -248,6 +254,7 @@ if(!S||!S.g||!S.settings)S=fresh();
 S.ui=Object.assign(fresh().ui,S.ui||{});
 S.settings.colors=Object.assign({us:'#d9480f',opp:'#a51d1d',usNum:'',theme:'auto'},S.settings.colors||{});
 if(!Array.isArray(S.opps))S.opps=[];
+if(S.settings.forceSub===undefined)S.settings.forceSub=true;
 let saveT;
 function save(){
   try{localStorage.setItem(KEY,JSON.stringify(S));$('#saved').textContent='Saved on this iPad '+new Date().toLocaleTimeString([], {hour:'numeric',minute:'2-digit'})}
@@ -314,6 +321,36 @@ function needPlayer(){
   return t.sel;
 }
 function bump(id,k,c,d=1){const r=st(id,k)[G().per];r[c]=Math.max(0,r[c]+d)}
+// ---- foul-outs ----
+const fouledOut=(id,k)=>S.settings.forceSub!==false&&tot(id,k,K.PF)>=S.settings.out;
+const eligibleBench=k=>T(k).bench.filter(id=>!fouledOut(id,k));
+function foulSub(k,out,inn){
+  const t=T(k);
+  pushUndo('Foul-out sub: OUT '+tag(out,k)+' / IN '+tag(inn,k),k);
+  t.pend=t.pend.filter(([o,i])=>o!==out&&i!==inn);if(t.pOut===out)t.pOut=null;if(t.pIn===inn)t.pIn=null;
+  t.court[t.court.indexOf(out)]=inn;t.bench=t.bench.filter(x=>x!==inn);t.bench.push(out);t.since[inn]=++t.seq;t.sel=inn;ensureIn(k);
+  t.hist.push({t:Date.now(),per:G().per,txt:'Fouled out: OUT '+tag(out,k)+' / IN '+tag(inn,k)});
+  toast(tag(inn,k)+' in for '+tag(out,k)+'.');save();render();
+}
+function playShort(k,out){
+  const t=T(k);pushUndo('Play short: '+tag(out,k)+' off',k);
+  t.court=t.court.filter(x=>x!==out);t.bench.push(out);t.pend=t.pend.filter(([o])=>o!==out);if(t.pOut===out)t.pOut=null;
+  if(t.sel===out)t.sel=t.court[0]||null;
+  t.hist.push({t:Date.now(),per:G().per,txt:'Fouled out: OUT '+tag(out,k)+' (playing with '+t.court.length+')'});
+  toast(teamName(k)+' playing with '+t.court.length+'.',true);save();render();
+}
+function forceSub(id,k){
+  if(S.settings.forceSub===false||!T(k).court.includes(id)||!fouledOut(id,k))return;
+  const opts=eligibleBench(k);
+  modal(`<h3 class="flag">Fouled out: ${esc(tag(id,k))}</h3><p>${esc(teamName(k))} must replace ${esc(tag(id,k))} (${tot(id,k,K.PF)} fouls). Tap the player coming in.</p>
+    ${opts.length?`<div class="choices">${opts.map(x=>`<button data-m="${x}">${esc(tag(x,k))}<br><small class="mut">${tot(x,k,K.PTS)} pts · ${tot(x,k,K.PF)} PF</small></button>`).join('')}</div>`:`<p class="flag">No eligible players on the bench.</p>`}
+    <div class="acts">${opts.length?'':'<button class="acc" data-m="short">Play short-handed</button>'}<button data-m="later">Not now</button></div>`,v=>{
+      closeModal();
+      if(v==='later'||v==='no'||!v){toast(tag(id,k)+' fouled out: replace them before play resumes.',true);render();return}
+      if(v==='short')return playShort(k,id);
+      if(T(k).bench.includes(v))foulSub(k,id,v);
+    });
+}
 async function stat(code){
   const k=S.ui.team,id=needPlayer();if(!id)return;
   const p=G().per,lab=tag(id)+': '+LBL[code]+' ('+PER[p]+')';
@@ -333,6 +370,7 @@ async function stat(code){
     toast(msg,f>=s.warn||tf>=s.bonus);
   }else toast(msg);
   save();render();
+  if(code==='pf'&&fouledOut(id,k)&&T(k).court.includes(id)){setTimeout(()=>forceSub(id,k),350);return}
   if(code==='2m'||code==='3m'){
     const a=await chooseAssist(id,k);
     if(a){bump(a,k,K.AST);const u=T(k).undo[T(k).undo.length-1];if(u)u.label+=', assist '+tag(a);toast(LBL[code]+', assist '+tag(a));save();render()}
@@ -364,6 +402,7 @@ function markOut(id){
 }
 function markIn(id){
   const k=S.ui.team,t=T();
+  if(fouledOut(id,k))return toast(tag(id)+' has fouled out and can\'t return.',true);
   if(t.court.length<5){
     pushUndo(tag(id)+' to court',k);
     t.bench=t.bench.filter(x=>x!==id);t.court.push(id);t.since[id]=++t.seq;ensureIn(k);t.sel=id;
@@ -388,6 +427,7 @@ function confirmSubs(){
     if(!t.court.includes(o))return toast(tag(o)+' is not on court.',true);
     if(!t.bench.includes(i))return toast(tag(i)+' is not on the bench.',true);
     if(outs.has(o)||ins.has(i))return toast('A player appears twice.',true);
+    if(fouledOut(i,k))return toast(tag(i)+' has fouled out and can\'t return.',true);
     outs.add(o);ins.add(i);
   }
   pushUndo('Substitution ('+pend.length+')',k);
@@ -401,11 +441,12 @@ function confirmSubs(){
   toast('Sub confirmed. '+tag(last)+' selected.');save();render();
 }
 function prepRotation(){
-  const t=T(),n=Math.min(+S.ui.rot||1,t.bench.length);
+  const t=T(),eb=eligibleBench(S.ui.team),n=Math.min(+S.ui.rot||1,eb.length);
   if(t.court.length<5)return toast('Fill the court first.',true);
-  if(!n)return toast('No bench players.',true);
-  const outs=t.court.slice().sort((a,b)=>(t.since[a]||0)-(t.since[b]||0)).slice(0,n);
-  t.pend=outs.map((o,j)=>[o,t.bench[j]]);t.pOut=t.pIn=null;
+  if(!n)return toast('No eligible bench players.',true);
+  const fo=t.court.filter(id=>fouledOut(id,S.ui.team));
+  const outs=[...fo,...t.court.filter(id=>!fo.includes(id)).sort((a,b)=>(t.since[a]||0)-(t.since[b]||0))].slice(0,n);
+  t.pend=outs.map((o,j)=>[o,eb[j]]);t.pOut=t.pIn=null;
   toast('Rotation ready: check the pairs, then Confirm.');save();render();
 }
 function moveBench(id,d){const b=T().bench,i=b.indexOf(id),j=i+d;if(i<0||j<0||j>=b.length)return;[b[i],b[j]]=[b[j],b[i]];save();render()}
@@ -419,7 +460,7 @@ async function typedSub(){
       const t=T(k),probs=[];
       for(const part of s.replace(/[-;>]/g,' ').split(',')){const nums=part.trim().split(/\s+/).filter(Boolean);if(!nums.length)continue;
         if(nums.length!==2){probs.push(`"${part.trim()}": type two numbers`);continue}
-        const o=findNum(k,nums[0],t.court),i=findNum(k,nums[1],t.bench);
+        const o=findNum(k,nums[0],t.court),i=findNum(k,nums[1],t.bench.filter(x=>!fouledOut(x,k)));
         if(!o)probs.push('#'+nums[0]+' is not on court');else if(!i)probs.push('#'+nums[1]+' is not on the bench');
         else if(!t.pend.some(x=>x[0]===o||x[1]===i))t.pend.push([o,i]);}
       if(t.pend.length)confirmSubs();
@@ -584,7 +625,7 @@ function render(){
   renderBoard();
   for(const b of document.querySelectorAll('#tabs [data-a=tab]'))b.classList.toggle('on',b.dataset.v===S.ui.tab);
   const m=$('#main');
-  m.innerHTML=({score:vScore,game:vGame,summary:vSummary,season:vSeason,data:vData}[S.ui.tab]||vScore)();
+  m.innerHTML=({score:vScore,detail:vDetail,game:vGame,summary:vSummary,season:vSeason,data:vData}[S.ui.tab]||vScore)();
 }
 function renderBoard(){
   const g=G(),p=g.per,s=S.settings;
@@ -609,18 +650,18 @@ function vScore(){
   const inPend=id=>t.pend.some(x=>x[0]===id||x[1]===id);
   const cards=[0,1,2,3,4].map(i=>{const id=t.court[i];
     if(!id)return `<div class="card empty"><div class="jer">${jerseySvg()}<span class="jj">Open</span></div><div class="ln">Tap IN on the bench</div></div>`;
-    const pl=P(id);return `<div class="card ${t.sel===id?'sel':''} ${t.pOut===id?'po':''} ${inPend(id)?'pend':''}" data-a="sel" data-v="${id}" role="button" tabindex="0" aria-label="${esc('#'+pl.num+' '+pl.name)}">
-      <div class="jer">${jerseySvg()}<span class="jn">${esc(pl.name)}</span><span class="jj">${esc(pl.num)}</span></div>
+    const pl=P(id),fo=fouledOut(id,k);return `<div class="card ${t.sel===id?'sel':''} ${t.pOut===id?'po':''} ${inPend(id)?'pend':''} ${fo?'fout':''}" data-a="sel" data-v="${id}" role="button" tabindex="0" aria-label="${esc('#'+pl.num+' '+pl.name)}">
+      <div class="jer">${jerseySvg()}<span class="jn">${esc(pl.name)}</span><span class="jj">${esc(pl.num)}</span></div>${fo?'<div class="fob">FOULED OUT</div>':''}
       <div class="ln">${tot(id,k,K.PTS)} pts · <span class="${pfCls(id)}">${tot(id,k,K.PF)} PF</span></div>
-      <button class="ob ${t.pOut===id?'on':''}" data-a="out" data-v="${id}" ${t.court.length<5?'disabled':''}>OUT</button></div>`}).join('');
+      ${fo?`<button class="rb" data-a="replace" data-v="${id}">Replace</button>`:`<button class="ob ${t.pOut===id?'on':''}" data-a="out" data-v="${id}" ${t.court.length<5?'disabled':''}>OUT</button>`}</div>`}).join('');
   const sel=t.sel&&P(t.sel)?t.sel:null;
   const r=sel?st(sel,k):null,sm=c=>r.reduce((a,x)=>a+x[c],0);
   const line=sel?`${tot(sel,k,K.PTS)} PTS · 2P ${sm(K.M2)}/${sm(K.A2)} · 3P ${sm(K.M3)}/${sm(K.A3)} · FT ${sm(K.FTM)}/${sm(K.FTA)} · REB ${sm(K.REB)} · AST ${sm(K.AST)} · STL ${sm(K.STL)} · BLK ${sm(K.BLK)} · TO ${sm(K.TO)} · <span class="${pfCls(sel)}">PF ${sm(K.PF)}</span>`:'';
   const nRot=Math.min(+S.ui.rot||0,t.bench.length);
-  const bench=t.bench.map((id,i)=>{const pl=P(id);return `<div class="row ${t.sel===id?'sel':''} ${t.pIn===id?'pi':''} ${inPend(id)?'pend':''}" data-a="sel" data-v="${id}">
-      ${miniJersey(pl.num)}<span class="nm">${esc(pl.name)}<small>${i<nRot&&t.court.length===5?'<span class="nx" style="margin:0 6px 0 0">next</span>':''}${tot(id,k,K.PTS)} pts · <span class="${pfCls(id)}">${tot(id,k,K.PF)} PF</span></small></span>
+  const bench=t.bench.map((id,i)=>{const pl=P(id),fo=fouledOut(id,k);return `<div class="row ${t.sel===id?'sel':''} ${t.pIn===id?'pi':''} ${inPend(id)?'pend':''} ${fo?'fout':''}" data-a="sel" data-v="${id}">
+      ${miniJersey(pl.num)}<span class="nm">${esc(pl.name)}<small>${fo?'<b class="fo">Fouled out · </b>':i<nRot&&t.court.length===5?'<span class="nx" style="margin:0 6px 0 0">next</span>':''}${tot(id,k,K.PTS)} pts · <span class="${pfCls(id)}">${tot(id,k,K.PF)} PF</span></small></span>
       <button class="ar" data-a="up" data-v="${id}" aria-label="Move up" ${i?'':'disabled'}>↑</button><button class="ar" data-a="dn" data-v="${id}" aria-label="Move down" ${i<t.bench.length-1?'':'disabled'}>↓</button>
-      <button class="ib ${t.pIn===id?'on':''}" data-a="in" data-v="${id}">IN</button></div>`}).join('')||'<p class="mut">No bench players. Add players on the Game Setup tab.</p>';
+      <button class="ib ${t.pIn===id?'on':''}" data-a="in" data-v="${id}" ${fo?'disabled':''}>IN</button></div>`}).join('')||'<p class="mut">No bench players. Add players on the Game Setup tab.</p>';
   const pend=t.pend.map(([o,i],n)=>`<li><span><b class="o">OUT ${esc(tag(o))}</b> → <b class="i">IN ${esc(tag(i))}</b></span><button class="ar" data-a="unp" data-v="${n}" aria-label="Remove pair">×</button></li>`).join('')
     +(t.pOut?`<li><span><b class="o">OUT ${esc(tag(t.pOut))}</b> → tap IN on the bench</span></li>`:t.pIn?`<li><span>tap OUT on court → <b class="i">IN ${esc(tag(t.pIn))}</b></span></li>`:'')
     ||'<li class="mut">No subs pending. Tap OUT on court, then IN on the bench.</li>';
@@ -664,6 +705,7 @@ function vGame(){
      <label>Player foul warning at<input type="number" min="1" max="10" value="${s.warn}" data-c="swarn"></label>
      <label>Player foul-out at<input type="number" min="1" max="10" value="${s.out}" data-c="sout"></label>
      <label>Team bonus at (fouls / period)<input type="number" min="1" max="20" value="${s.bonus}" data-c="sbonus"></label></div>
+     <label class="tog"><input type="checkbox" data-a="forcesub" ${s.forceSub!==false?'checked':''}> Fouled-out players must be replaced and can't return</label>
      <h3>Finish</h3><div class="acts"><button class="pri" data-a="savegame">Save game to season</button><button data-a="cleargame">New game (clear)</button></div>
      <p class="mut">Save game adds one line per ${esc(teamName(0))} player to the season record, like Save Game in Excel, and remembers the opponent. New game keeps your roster and Home/Away.</p></section>
    <section class="box"><h2><span style="display:flex;align-items:center;gap:12px">${preview(0)} Your team</span><small>season team · ${T(0).players.length} of 15 players</small></h2>
@@ -680,13 +722,21 @@ function vGame(){
      <h3>Jersey colour ${isHex(g.oppColor)?'<button data-a="colgame" style="min-height:36px;font-size:13px;margin-left:8px">Use default</button>':''}</h3>${swatches('game',oppColor())}
      <h3>Number colour</h3>${numCtl('oppnum',isHex(g.oppNum)?g.oppNum:'')}
      <h3>Roster</h3>${roster(1)}<p class="mut">Saved opponents keep their name, colours and roster, ready for the next time you play them.</p></section>
-   <section class="box" style="grid-column:1/-1"><h2>Game detail <small>tap a number to add 1${S.ui.minus?' · <b class="flag">minus mode: tap takes 1 away</b>':''}</small></h2>
+  </div>`;
+}
+function vDetail(){
+  const k=S.ui.team,ep=S.ui.edPer,t=T(k);
+  const cols=[['In',K.IN],['2PA',K.A2],['2PM',K.M2],['3PA',K.A3],['3PM',K.M3],['FTA',K.FTA],['FTM',K.FTM],['PTS',K.PTS],['AST',K.AST],['PF',K.PF],['REB',K.REB],['STL',K.STL],['BLK',K.BLK],['TO',K.TO]];
+  const edRows=sortPl(t.players).map(p=>{const r=st(p.id,k)[ep];const chk=r[K.M2]>r[K.A2]||r[K.M3]>r[K.A3]||r[K.FTM]>r[K.FTA];
+    return `<tr><td class="l b">${esc(p.num)}</td><td class="l">${esc(p.name)}</td>${cols.map(([h,c])=>c===K.PTS?`<td class="b">${ptsRow(r)}</td>`:`<td><button data-a="ed" data-k="${k}" data-v="${p.id}" data-c="${c}">${c===K.IN?(r[c]?'✓':'–'):r[c]}</button></td>`).join('')}<td class="flag">${chk?'Makes &gt; Att':''}</td></tr>`}).join('');
+  return `<div class="stack">
+   <section class="box"><h2>Game detail <small>tap a number to add 1${S.ui.minus?' · <b class="flag">minus mode: tap takes 1 away</b>':''}</small></h2>
      <div class="acts" style="margin-bottom:10px"><div class="seg">${[0,1].map(x=>`<button class="${k===x?'on':''}" data-a="edteam" data-v="${x}">${esc(teamName(x))}</button>`).join('')}</div>
      <div class="seg">${PER.map((x,i)=>`<button class="${ep===i?'on':''}" data-a="edper" data-v="${i}">${x}</button>`).join('')}</div>
      <button data-a="minus" class="${S.ui.minus?'acc':''}">${S.ui.minus?'Minus mode on':'Minus mode'}</button></div>
      <div class="scroll"><table class="ed ${S.ui.minus?'minus':''}"><thead><tr><th class="l">#</th><th class="l">Player</th>${cols.map(c=>`<th>${c[0]}</th>`).join('')}<th>Check</th></tr></thead><tbody>${edRows}</tbody>
      <tfoot><tr><td></td><td class="l">Team</td>${cols.map(([h,c])=>`<td>${c===K.IN?t.players.filter(p=>st(p.id,k)[ep][K.IN]).length:teamPer(k,ep,c)}</td>`).join('')}<td></td></tr></tfoot></table></div>
-     <p class="mut">Use this to fix any period. Adding a make also adds the attempt; attempts can't go below makes. Changes here can be undone with Undo (switch the team at the top of the Score tab).</p></section>
+     <p class="mut">Use this to fix any period. Adding a make also adds the attempt; attempts can't go below makes. Undo at the top reverses changes for the team shown here.</p></section>
   </div>`;
 }
 function edCell(k,id,c){
@@ -697,6 +747,7 @@ function edCell(k,id,c){
   else if(c===K.A2||c===K.A3||c===K.FTA){r[c]=Math.max(r[c]+d,r[c+1])}
   else r[c]=Math.max(0,r[c]+d);
   save();render();
+  if(c===K.PF&&d>0&&fouledOut(id,k)&&T(k).court.includes(id))forceSub(id,k);
 }
 function vSummary(){
   const sp=S.ui.sumPer,s=S.settings,g=G();
@@ -894,13 +945,14 @@ document.addEventListener('click',e=>{
   const el=e.target.closest('[data-a]');if(!el||el.disabled)return;
   const a=el.dataset.a,v=el.dataset.v,k=el.dataset.k!==undefined?+el.dataset.k:null;
   switch(a){
-    case 'tab':S.ui.tab=v;save();render();scrollTo(0,0);break;
+    case 'tab':if(v==='detail'&&S.ui.tab!=='detail'&&G().per>=0)S.ui.edPer=G().per;S.ui.tab=v;save();render();scrollTo(0,0);break;
     case 'team':S.ui.team=+v;save();render();break;
     case 'per':setPeriod(+v);break;
     case 'poss':flipPoss();break;
     case 'undo':doUndo();save();render();break;
     case 'sel':selectPlayer(v);break;
     case 'out':markOut(v);break;
+    case 'replace':forceSub(v,S.ui.team);break;
     case 'in':markIn(v);break;
     case 'up':moveBench(v,-1);break;
     case 'dn':moveBench(v,1);break;
@@ -912,7 +964,7 @@ document.addEventListener('click',e=>{
     case 'typed':typedSub();break;
     case 'add':if(addPlayer(k,$('#an'+k).value,$('#am'+k).value)){}break;
     case 'rm':removePlayer(k,v);break;
-    case 'edteam':S.ui.edTeam=+v;save();render();break;
+    case 'edteam':S.ui.team=+v;save();render();break;
     case 'edper':S.ui.edPer=+v;save();render();break;
     case 'minus':S.ui.minus=!S.ui.minus;save();render();break;
     case 'ed':edCell(k,v,+el.dataset.c);break;
@@ -940,6 +992,7 @@ document.addEventListener('change',e=>{
   const el=e.target,c=el.dataset.c,a=el.dataset.a;
   if(a==='instant'){S.ui.instant=el.checked;save();toast(el.checked?'Instant subs on: OUT then IN applies at once.':'Instant subs off: pairs wait for Confirm.');return}
   if(a==='rotn'){S.ui.rot=+el.value;save();render();return}
+  if(a==='forcesub'){S.settings.forceSub=el.checked;save();render();toast(el.checked?'Foul-outs now require a substitution.':'Foul-out substitutions turned off.');return}
   if(!c)return;if(c.startsWith('color-')){setColor(c.slice(6),el.value);return}
   const g=G(),s=S.settings;
   switch(c){
