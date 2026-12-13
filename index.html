@@ -17,14 +17,14 @@
 /* VOICE: a scorer's-table instrument: loud numbers, big targets, nothing decorative.
    IDEA: the arena scoreboard over the paper scorebook.
    PICTURE: the live scoring panel itself; the scoreboard strip carries the game state.
-   COLOUR and TYPE: charcoal board, Glenburn orange, opponent red, white sheet; system UI type, tabular numbers.
+   COLOUR and TYPE: charcoal board, each team's own jersey colours, white sheet; system UI type, tabular numbers.
    LAYOUT: board on top, tabs, then court + stat pad left and bench/subs right; stacks in portrait. */
-:root{color-scheme:light;--bg:#eef0f3;--card:#fff;--ink:#15171c;--mut:#5b626e;--line:#dde1e7;--accbg:#fff0e6;--in:#0b62c4;--inbg:#e6f0fd;--out:#c42b2b;--outbg:#fde9e9;--ok:#1f7a3a;--us:#d9480f;--opp:#a51d1d;--acc:var(--us);--board:#15171c}
-@media (prefers-color-scheme:dark){:root:not([data-theme=light]){color-scheme:dark;--bg:#0d0f13;--card:#171a20;--ink:#eef0f4;--mut:#9aa1ad;--line:#2a2f38;--accbg:#3a2213;--in:#5aa9ff;--inbg:#13263d;--out:#ff6b6b;--outbg:#3b1717;--ok:#58c27d}}
-:root[data-theme=dark]{color-scheme:dark;--bg:#0d0f13;--card:#171a20;--ink:#eef0f4;--mut:#9aa1ad;--line:#2a2f38;--accbg:#3a2213;--in:#5aa9ff;--inbg:#13263d;--out:#ff6b6b;--outbg:#3b1717;--ok:#58c27d}
-body.opp{--acc:var(--opp);--accbg:#fbe7e7}
-@media (prefers-color-scheme:dark){:root:not([data-theme=light]) body.opp{--accbg:#3a1515}}
-:root[data-theme=dark] body.opp{--accbg:#3a1515}
+:root{color-scheme:light;--bg:#eef0f3;--card:#fff;--ink:#15171c;--mut:#5b626e;--line:#dde1e7;--in:#0b62c4;--inbg:#e6f0fd;--out:#c42b2b;--outbg:#fde9e9;--ok:#1f7a3a;--us:#d9480f;--opp:#a51d1d;--usInk:#fff;--oppInk:#fff;--usTintL:#fdeadf;--usTintD:#3a2213;--oppTintL:#f8e2e2;--oppTintD:#3a1515;--usTextL:#c2410c;--usTextD:#ff8a3d;--oppTextL:#a51d1d;--oppTextD:#ff6b6b;--usBright:#ff8a3d;--oppBright:#ff6b6b;--acc:var(--us);--accInk:var(--usInk);--accbg:var(--usTintL);--accText:var(--usTextL);--board:#15171c}
+@media (prefers-color-scheme:dark){:root:not([data-theme=light]){color-scheme:dark;--bg:#0d0f13;--card:#171a20;--ink:#eef0f4;--mut:#9aa1ad;--line:#2a2f38;--accbg:var(--usTintD);--accText:var(--usTextD);--in:#5aa9ff;--inbg:#13263d;--out:#ff6b6b;--outbg:#3b1717;--ok:#58c27d}}
+:root[data-theme=dark]{color-scheme:dark;--bg:#0d0f13;--card:#171a20;--ink:#eef0f4;--mut:#9aa1ad;--line:#2a2f38;--accbg:var(--usTintD);--accText:var(--usTextD);--in:#5aa9ff;--inbg:#13263d;--out:#ff6b6b;--outbg:#3b1717;--ok:#58c27d}
+body.opp{--acc:var(--opp);--accInk:var(--oppInk);--accbg:var(--oppTintL);--accText:var(--oppTextL)}
+@media (prefers-color-scheme:dark){:root:not([data-theme=light]) body.opp{--accbg:var(--oppTintD);--accText:var(--oppTextD)}}
+:root[data-theme=dark] body.opp{--accbg:var(--oppTintD);--accText:var(--oppTextD)}
 *{box-sizing:border-box;min-width:0}
 html{-webkit-text-size-adjust:100%}
 body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.4 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;overflow-x:clip;padding:env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left);-webkit-tap-highlight-color:transparent}
@@ -32,7 +32,7 @@ button,select,input{font:inherit;color:inherit}
 button{touch-action:manipulation;cursor:pointer;border:1px solid var(--line);background:var(--card);border-radius:12px;min-height:48px;padding:0 14px;font-weight:650;user-select:none;-webkit-user-select:none}
 button:active{transform:scale(.97)}
 button:disabled{opacity:.4}
-button:focus-visible,input:focus-visible,select:focus-visible{outline:3px solid var(--acc);outline-offset:2px}
+button:focus-visible,input:focus-visible,select:focus-visible{outline:3px solid var(--accText);outline-offset:2px}
 input,select{min-height:48px;font-size:16px;border:1px solid var(--line);border-radius:10px;padding:0 12px;background:var(--bg)}
 .n{font-variant-numeric:tabular-nums}
 .scroll{overflow-x:auto}
@@ -48,7 +48,7 @@ input,select{min-height:48px;font-size:16px;border:1px solid var(--line);border-
 .tf{font-size:13px;color:#a7adb8;white-space:nowrap}
 .tf b{color:#ffd166;font-weight:700}
 .pts{font-size:clamp(40px,6vw,60px);font-weight:800;line-height:1;font-variant-numeric:tabular-nums}
-.side.us .pts{color:#ff8a3d}.side.op .pts{color:#ff6b6b}
+.side.us .pts{color:var(--usBright)}.side.op .pts{color:var(--oppBright)}
 .mid{display:grid;gap:6px;justify-items:center}
 .pers{display:flex;gap:4px}
 .pers button{min-height:44px;min-width:48px;padding:0 8px;background:#262a33;border-color:#383d48;color:#e6e8ec;border-radius:10px}
@@ -57,6 +57,9 @@ input,select{min-height:48px;font-size:16px;border:1px solid var(--line);border-
 .undo{background:#ffd166;color:#1a1200;border-color:#ffd166;min-height:44px;max-width:220px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-size:14px}
 .tabs{display:flex;gap:4px;padding:8px max(2vw,10px);background:var(--card);border-bottom:1px solid var(--line);overflow-x:auto;position:sticky;top:0;z-index:5}
 .tabs button{border:0;background:transparent;min-height:44px;color:var(--mut)}
+.tabs button{flex:none}
+@media(max-width:600px){.tabs .st{display:none}}
+.row .nm small{white-space:normal}
 .tabs button.on{background:var(--ink);color:var(--card)}
 .tabs .sp{flex:1}
 .tabs .st{font-size:13px;color:var(--mut);align-self:center;white-space:nowrap}
@@ -65,10 +68,10 @@ input,select{min-height:48px;font-size:16px;border:1px solid var(--line);border-
 <header class="board" id="board"></header>
 <nav class="tabs" id="tabs">
   <button data-a="tab" data-v="score">Score</button>
-  <button data-a="tab" data-v="game">Game</button>
   <button data-a="tab" data-v="summary">Summary</button>
   <button data-a="tab" data-v="season">Season</button>
   <button data-a="tab" data-v="data">Data</button>
+  <button data-a="tab" data-v="game">Game Setup</button>
   <span class="sp"></span><span class="st" id="saved"></span>
 </nav>
 
@@ -81,20 +84,37 @@ h3{font-size:16px;margin:16px 0 8px}
 .mut{color:var(--mut);font-size:14px}
 .teamsw{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-bottom:12px}
 .teamsw button{min-height:56px;font-size:18px;border-width:2px}
-.teamsw button.t0.on{background:var(--us);border-color:var(--us);color:#fff}
-.teamsw button.t1.on{background:var(--opp);border-color:var(--opp);color:#fff}
+.teamsw button.t0.on{background:var(--us);border-color:var(--us);color:var(--usInk)}
+.teamsw button.t1.on{background:var(--opp);border-color:var(--opp);color:var(--oppInk)}
 .sgrid{display:grid;gap:12px}
 @media(min-width:980px){.sgrid{grid-template-columns:minmax(0,1fr) 360px;grid-template-rows:auto 1fr;align-items:start}.sgrid .side2{grid-row:1/span 2;grid-column:2}}
 .court{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:8px}
 @media(max-width:620px){.court{grid-template-columns:repeat(3,minmax(0,1fr))}}
 .card{position:relative;border:2px solid var(--line);border-radius:14px;padding:10px 8px 8px;background:var(--card);cursor:pointer;min-height:112px;display:grid;align-content:start;gap:2px;text-align:center;user-select:none;-webkit-user-select:none;touch-action:manipulation}
-.card .j{font-size:34px;font-weight:800;line-height:1;font-variant-numeric:tabular-nums}
-.card .nm{font-weight:650;font-size:15px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.jer{position:relative;width:min(100%,128px);margin:0 auto;aspect-ratio:100/108;color:var(--accInk)}
+.jer svg{position:absolute;inset:0;width:100%;height:100%;overflow:visible}
+.jer .body{fill:var(--acc);stroke:var(--accText);stroke-width:1.5}
+.jer .trim{fill:none;stroke:var(--accInk);stroke-opacity:.55;stroke-width:3;stroke-linecap:round}
+.jer .jn,.jer .jj{position:absolute;left:12%;right:12%;text-align:center;overflow:hidden;white-space:nowrap;text-overflow:ellipsis}
+.jer .jn{top:31%;font-size:clamp(9px,1.1vw,12px);font-weight:800;letter-spacing:.06em;text-transform:uppercase}
+.jer .jj{top:43%;font-size:clamp(30px,4.2vw,46px);font-weight:900;line-height:1;font-variant-numeric:tabular-nums}
+.card.sel .jer{transform:translateY(-2px);filter:drop-shadow(0 4px 6px rgb(0 0 0 / .25))}
+.card.po .jer .body{stroke:var(--out);stroke-width:4}
+.card.empty .jer{color:var(--mut)}
+.card.empty .jer .body{fill:none;stroke:var(--line);stroke-width:2;stroke-dasharray:5 4}
+.card.empty .jer .trim{display:none}
+.card.empty .jer .jj{font-size:13px;font-weight:600;top:44%}
+.card .nmf{font-weight:650;font-size:14px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;margin-top:4px}
+.mj{position:relative;display:inline-block;vertical-align:middle;width:40px;height:43px;flex:none;color:var(--accInk)}
+.mj svg{position:absolute;inset:0;width:100%;height:100%}
+.mj .body{fill:var(--acc);stroke:var(--accText);stroke-width:2}
+.mj .trim{fill:none;stroke:var(--accInk);stroke-opacity:.55;stroke-width:4}
+.mj b{position:absolute;left:0;right:0;top:38%;text-align:center;font-size:15px;font-weight:900;line-height:1;font-variant-numeric:tabular-nums}
 .card .ln{font-size:13px;color:var(--mut)}
-.card.sel{border-color:var(--acc);background:var(--accbg)}
+.card.sel{border-color:var(--accText);background:var(--accbg)}
 .card.po{background:var(--outbg);border-color:var(--out)}
 .card.pend{opacity:.55}
-.card.empty{display:grid;place-items:center;color:var(--mut);font-size:13px;cursor:default;border-style:dashed}
+.card.empty{color:var(--mut);font-size:13px;cursor:default;border-style:dashed}
 .card .ob{margin-top:6px;min-height:40px;border-color:var(--out);color:var(--out);font-size:14px}
 .card .ob.on{background:var(--out);color:#fff}
 .fw{color:#b07800;font-weight:700}.fo{color:var(--out);font-weight:800}
@@ -102,8 +122,8 @@ h3{font-size:16px;margin:16px 0 8px}
 .selp .big{font-size:26px;font-weight:800}
 .pad{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:8px}
 .pad button{min-height:74px;font-size:18px;position:relative;line-height:1.15}
-.pad button.mk{background:var(--acc);border-color:var(--acc);color:#fff}
-.pad button.ms{border:2px solid var(--acc);color:var(--acc)}
+.pad button.mk{background:var(--acc);border-color:var(--acc);color:var(--accInk)}
+.pad button.ms{border:2px solid var(--accText);color:var(--accText)}
 .pad button kbd{position:absolute;top:5px;right:7px;font:600 11px system-ui;opacity:.55}
 @media(max-width:620px){.pad button{min-height:62px;font-size:16px}}
 </style>
@@ -115,7 +135,7 @@ h3{font-size:16px;margin:16px 0 8px}
 .row .j{font-size:22px;font-weight:800;width:40px;text-align:center;font-variant-numeric:tabular-nums}
 .row .nm{flex:1;font-weight:650;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .row .nm small{display:block;font-weight:400;color:var(--mut);font-size:13px}
-.row.sel{border-color:var(--acc);background:var(--accbg)}
+.row.sel{border-color:var(--accText);background:var(--accbg)}
 .row.pi{background:var(--inbg)}
 .row.pend{opacity:.55}
 .row .ib{border-color:var(--in);color:var(--in);min-width:64px}
@@ -129,7 +149,7 @@ h3{font-size:16px;margin:16px 0 8px}
 .acts{display:flex;gap:8px;flex-wrap:wrap}
 .acts>*{flex:1 1 auto}
 .pri{background:var(--ink);color:var(--card);border-color:var(--ink)}
-.acc{background:var(--acc);color:#fff;border-color:var(--acc)}
+.acc{background:var(--acc);color:var(--accInk);border-color:var(--acc)}
 .tog{display:flex;align-items:center;gap:10px;font-size:15px;min-height:44px;cursor:pointer}
 .tog input{width:26px;height:26px;min-height:0}
 .hist{list-style:none;margin:0;padding:0;font-size:14px;max-height:260px;overflow:auto}
@@ -156,6 +176,11 @@ td.b{font-weight:800}
 .seg button{min-height:44px}
 .seg button.on{background:var(--ink);color:var(--card)}
 .rost td input{min-height:44px;width:100%}
+.sw{display:flex;flex-wrap:wrap;gap:6px;margin:6px 0 4px;align-items:center}
+.sw button{width:40px;height:40px;min-height:40px;padding:0;border-radius:50%;border:2px solid var(--line)}
+.sw button.on{outline:3px solid var(--ink);outline-offset:2px}
+.sw input[type=color]{width:56px;height:44px;padding:2px;border-radius:10px;cursor:pointer}
+.chip{display:inline-block;width:18px;height:18px;border-radius:50%;vertical-align:-3px;margin-right:6px;border:1px solid var(--line)}
 .flag{color:var(--out);font-weight:700}
 .okc{color:var(--ok);font-weight:700}
 .kv{display:flex;flex-wrap:wrap;gap:6px 22px;margin:6px 0 12px}
@@ -214,12 +239,15 @@ function freshGame(keep){
 }
 function fresh(){
   const g=freshGame();
-  return{v:1,settings:{team:'Glenburn',warn:3,out:5,bonus:5},roster:[],log:[],g,ui:{team:0,tab:'score',instant:false,rot:2,edTeam:0,edPer:0,minus:false,sumPer:-1},lastBackup:null};
+  return{v:1,settings:{team:'',short:'',warn:3,out:5,bonus:5,colors:{us:'#d9480f',opp:'#a51d1d',usNum:'',theme:'auto'}},roster:[],log:[],opps:[],g,ui:{team:0,tab:'score',instant:false,rot:2,edTeam:0,edPer:0,minus:false,sumPer:-1},lastBackup:null};
 }
 let S;
+const ORIG_THEME=document.documentElement.dataset.theme;
 try{S=JSON.parse(localStorage.getItem(KEY))}catch(e){S=null}
 if(!S||!S.g||!S.settings)S=fresh();
 S.ui=Object.assign(fresh().ui,S.ui||{});
+S.settings.colors=Object.assign({us:'#d9480f',opp:'#a51d1d',usNum:'',theme:'auto'},S.settings.colors||{});
+if(!Array.isArray(S.opps))S.opps=[];
 let saveT;
 function save(){
   try{localStorage.setItem(KEY,JSON.stringify(S));$('#saved').textContent='Saved on this iPad '+new Date().toLocaleTimeString([], {hour:'numeric',minute:'2-digit'})}
@@ -230,7 +258,8 @@ try{navigator.storage&&navigator.storage.persist&&navigator.storage.persist()}ca
 // ================= helpers =================
 const G=()=>S.g;
 const T=(k=S.ui.team)=>S.g.t[k];
-const teamName=k=>k===0?(S.settings.team||'Home team'):(S.g.opp||'Opponent');
+const teamName=k=>k===0?(S.settings.team||'Our team'):(S.g.opp||'Opponent');
+const boardName=k=>(k===0?S.settings.short:S.g.oppShort)||teamName(k);
 const P=(id,k=S.ui.team)=>T(k).players.find(p=>p.id===id);
 const tag=(id,k=S.ui.team)=>{const p=P(id,k);return p?'#'+p.num+' '+p.name:''};
 function st(id,k=S.ui.team){const t=T(k);if(!t.st[id])t.st[id]=zst();return t.st[id]}
@@ -439,7 +468,7 @@ function editPlayer(k,id,field,val){
 // ================= game: save / clear =================
 async function saveGame(){
   const g=G(),s=S.settings;
-  if(!g.date||!g.opp||!g.ha)return info('Missing game info','<p>Enter the date, opponent and Home/Away on the Game tab first.</p>');
+  if(!g.date||!g.opp||!g.ha)return info('Missing game info','<p>Enter the date, opponent and Home/Away on the Game Setup tab first.</p>');
   const bad=T(0).players.filter(p=>st(p.id,0).some(r=>r[K.M2]>r[K.A2]||r[K.M3]>r[K.A3]||r[K.FTM]>r[K.FTA]));
   if(bad.length&&!await ask('Shot check','Makes are higher than attempts for '+bad.map(p=>esc('#'+p.num+' '+p.name)).join(', ')+'. Save anyway?','Save anyway'))return;
   const dup=S.log.some(x=>x.date===g.date&&x.opp.toLowerCase()===g.opp.toLowerCase());
@@ -449,6 +478,7 @@ async function saveGame(){
   const lines=sortPl(T(0).players).map(p=>{const r=st(p.id,0),sum=c=>r.reduce((a,x)=>a+x[c],0);
     return{num:p.num,name:p.name,qtrs:r.filter(x=>x[K.IN]).length,a2:sum(K.A2),m2:sum(K.M2),a3:sum(K.A3),m3:sum(K.M3),fta:sum(K.FTA),ftm:sum(K.FTM),ast:sum(K.AST),pf:sum(K.PF),reb:sum(K.REB),stl:sum(K.STL),blk:sum(K.BLK),to:sum(K.TO)}});
   S.log.push({game:n,date:g.date,opp:g.opp,ha:g.ha,tp,op,lines});
+  saveOpp(true);
   for(const p of T(0).players)if(!S.roster.some(r=>r.name.toLowerCase()===p.name.toLowerCase()))S.roster.push({num:p.num,name:p.name});
   save();render();
   info('Game saved','<p>Game '+n+' is in the season record ('+lines.length+' player lines).</p><p class="mut">Next: export it for Excel on the Data tab, then use New game for the next one.</p>');
@@ -476,9 +506,80 @@ function seasonStats(){
 const result=g=>g.tp>g.op?'W':g.tp<g.op?'L':'T';
 function record(){const r={W:0,L:0,T:0};for(const g of S.log)r[result(g)]++;return r.W+'-'+r.L+'-'+r.T}
 
+// ================= colours =================
+const SWATCH=[['#d9480f','Orange'],['#c8102e','Red'],['#7a1f2b','Maroon'],['#f2a900','Gold'],['#1f7a3a','Green'],['#0b3d2e','Forest'],['#0b62c4','Royal'],['#13294b','Navy'],['#0e7c86','Teal'],['#5b2a86','Purple'],['#4a4f57','Gray'],['#111111','Black']];
+const hex2rgb=h=>{h=String(h).replace('#','');if(h.length===3)h=h.split('').map(c=>c+c).join('');const n=parseInt(h,16)||0;return[n>>16&255,n>>8&255,n&255]};
+const rgb2hex=a=>'#'+a.map(v=>Math.round(Math.max(0,Math.min(255,v))).toString(16).padStart(2,'0')).join('');
+const mix=(a,b,t)=>{const x=hex2rgb(a),y=hex2rgb(b);return rgb2hex(x.map((v,i)=>v+(y[i]-v)*t))};
+const lum=h=>{const c=hex2rgb(h).map(v=>{v/=255;return v<=.03928?v/12.92:((v+.055)/1.055)**2.4});return .2126*c[0]+.7152*c[1]+.0722*c[2]};
+const contrast=(a,b)=>{const x=lum(a),y=lum(b);return(Math.max(x,y)+.05)/(Math.min(x,y)+.05)};
+const inkOn=h=>contrast(h,'#ffffff')>=contrast(h,'#15171c')?'#ffffff':'#15171c';
+function readable(h,bg,toward){let c=h,t=0;while(contrast(c,bg)<4.5&&t<1){t+=.08;c=mix(h,toward,t)}return c}
+const isHex=v=>/^#[0-9a-f]{6}$/i.test(v||'');
+const oppColor=()=>isHex(G().oppColor)?G().oppColor:S.settings.colors.opp;
+function applyColors(){
+  const c=S.settings.colors,r=document.documentElement.style;
+  const nums={us:isHex(c.usNum)?c.usNum:'',opp:isHex(G().oppNum)?G().oppNum:''};
+  for(const [k,v] of [['us',isHex(c.us)?c.us:'#d9480f'],['opp',oppColor()]]){
+    r.setProperty('--'+k,v);r.setProperty('--'+k+'Ink',nums[k]||inkOn(v));
+    r.setProperty('--'+k+'TintL',mix(v,'#ffffff',.86));r.setProperty('--'+k+'TintD',mix(v,'#171a20',.7));
+    r.setProperty('--'+k+'TextL',readable(v,'#ffffff','#000000'));r.setProperty('--'+k+'TextD',readable(v,'#171a20','#ffffff'));
+    r.setProperty('--'+k+'Bright',readable(v,'#15171c','#ffffff'));
+  }
+  const th=c.theme,root=document.documentElement;
+  if(th==='light'||th==='dark')root.dataset.theme=th;else if(ORIG_THEME)root.dataset.theme=ORIG_THEME;else delete root.dataset.theme;
+}
+function swatches(which,cur){
+  return `<div class="sw">${SWATCH.map(([h,n])=>`<button style="background:${h}" class="${cur.toLowerCase()===h?'on':''}" data-a="color" data-k="${which}" data-v="${h}" aria-label="${n}" title="${n}"></button>`).join('')}
+    <input type="color" value="${esc(cur)}" data-c="color-${which}" aria-label="Custom colour"></div>`;
+}
+function setColor(which,v){
+  if(!isHex(v))return;
+  if(which==='game')G().oppColor=v;else if(which==='oppnum')G().oppNum=v;else if(which==='usnum')S.settings.colors.usNum=v;else S.settings.colors[which]=v;
+  if(which==='usnum'||which==='oppnum'){const bg=which==='usnum'?S.settings.colors.us:oppColor();if(contrast(v,bg)<3)toast('That number colour is hard to read on the jersey colour.',true);save();render();return}
+  const a=S.settings.colors.us,b=oppColor();
+  if(contrast(a,b)<1.5)toast('The two team colours look alike. Pick something more different so you can tell the screens apart.',true);
+  save();render();
+}
+
+// ================= saved opponents =================
+function oppHasStats(){return T(1).players.some(p=>!rowClean(p.id,1))}
+function saveOpp(quiet){
+  const g=G();if(!g.opp){if(!quiet)toast('Enter the opponent name first.',true);return}
+  const rec={name:g.opp,short:g.oppShort||'',color:oppColor(),num:isHex(g.oppNum)?g.oppNum:'',players:sortPl(T(1).players).map(p=>({num:p.num,name:p.name}))};
+  const i=S.opps.findIndex(o=>o.name.toLowerCase()===g.opp.toLowerCase());
+  if(i>=0)S.opps[i]=rec;else S.opps.push(rec);
+  S.opps.sort((a,b)=>a.name.localeCompare(b.name));
+  save();if(!quiet){toast(g.opp+' saved to your opponents list.');render()}
+}
+async function loadOpp(name){
+  const o=S.opps.find(x=>x.name===name);if(!o)return;
+  if(oppHasStats())return toast('The opponent already has stats this game, so its roster can\'t be swapped.',true),render();
+  if(T(1).players.length&&!await ask('Load '+o.name,'Replace the current opponent ('+esc(teamName(1))+') and its roster with <b>'+esc(o.name)+'</b> ('+o.players.length+' players)?','Load'))return render();
+  pushUndo('Load opponent '+o.name,1);
+  const g=G(),t=T(1);g.opp=o.name;g.oppShort=o.short||'';g.oppColor=o.color||undefined;g.oppNum=o.num||undefined;
+  t.players=[];t.st={};t.court=[];t.bench=[];t.pend=[];t.pOut=t.pIn=t.sel=null;t.since={};t.hist=[];
+  for(const p of o.players){const id='p'+(g.nid++);t.players.push({id,num:p.num,name:p.name})}
+  sync(1);save();render();toast(o.name+' loaded.');
+}
+function welcome(){
+  if(S.settings.team||S.log.length||T(0).players.length||S.ui.welcomed)return;
+  modal(`<h3>Welcome to Scorebook</h3><p>Set up your team. You can change any of this later on the Game Setup tab.</p>
+    <div class="form"><label>Team name<input id="wn" maxlength="30" placeholder="e.g. Glenburn" autofocus></label>
+    <label>Short name for the scoreboard (optional)<input id="ws" maxlength="12" placeholder="e.g. GLEN"></label></div>
+    <h3>Jersey colour</h3><div class="sw">${SWATCH.map(([h,n])=>`<button style="background:${h}" data-a="wsw" data-v="${h}" aria-label="${n}" title="${n}"></button>`).join('')}<input type="color" id="wc" value="#d9480f" aria-label="Custom colour"></div>
+    <p class="mut">Already keep stats in the Excel scorebook? Skip this and use Data, then Import Excel scorebook.</p>
+    <div class="acts"><button data-m="skip">Skip</button><button class="pri" data-m="ok">Start</button></div>`,v=>{
+      const n=($('#wn')||{}).value||'',sh=($('#ws')||{}).value||'',c=($('#wc')||{}).value;closeModal();
+      S.ui.welcomed=true;
+      if(v==='ok'){S.settings.team=n.trim();S.settings.short=sh.trim();if(isHex(c))S.settings.colors.us=c}
+      save();render();
+    });
+}
+
 // ================= render =================
 function render(){
-  sync(0);sync(1);
+  sync(0);sync(1);applyColors();
   document.body.classList.toggle('opp',S.ui.team===1);
   renderBoard();
   for(const b of document.querySelectorAll('#tabs [data-a=tab]'))b.classList.toggle('on',b.dataset.v===S.ui.tab);
@@ -488,13 +589,17 @@ function render(){
 function renderBoard(){
   const g=G(),p=g.per,s=S.settings;
   const side=k=>{const tf=p>=0&&p<5?teamPer(k,p,K.PF):0;
-    return `<div class="side ${k?'r op':'us'}">${k?'':`<div class="pts">${teamTot(k,K.PTS)}</div>`}<div><div class="tn">${esc(teamName(k))}${k===0?' <small style="font-weight:500;color:#a7adb8">'+esc(g.ha==='Away'?'(A)':'(H)')+'</small>':''}</div>
+    return `<div class="side ${k?'r op':'us'}">${k?'':`<div class="pts">${teamTot(k,K.PTS)}</div>`}<div><div class="tn">${esc(boardName(k))}${k===0?' <small style="font-weight:500;color:#a7adb8">'+esc(g.ha==='Away'?'(A)':'(H)')+'</small>':''}</div>
       <div class="tf">Team fouls ${PER[p]||''}: ${tf}${tf>=s.bonus?' <b>· '+esc(teamName(1-k))+' in bonus</b>':''}</div></div>${k?`<div class="pts">${teamTot(k,K.PTS)}</div>`:''}</div>`};
   const pa=g.poss===1?'◄ '+teamName(0)+' ball':g.poss===2?teamName(1)+' ball ►':'Possession arrow: not set';
   const u=T().undo[T().undo.length-1];
   $('#board').innerHTML=side(0)+`<div class="mid"><div class="pers">${PER.map((x,i)=>`<button class="${i===p?'on':''}" data-a="per" data-v="${i}">${x}</button>`).join('')}</div>
     <div class="acts" style="flex-wrap:nowrap"><button class="poss" data-a="poss">${esc(pa)}</button><button class="undo" data-a="undo" ${u?'':'disabled'}>${u?'Undo: '+esc(u.label):'Undo'}</button></div></div>`+side(1);
 }
+const JPATH='M30 3 L40 3 Q50 20 60 3 L70 3 Q71 22 90 28 L93 30 L93 104 Q50 109 7 104 L7 30 L10 28 Q29 22 30 3 Z';
+const JTRIM='M40 3 Q50 20 60 3 M70 4 Q71 22 90 28 M30 4 Q29 22 10 28';
+const jerseySvg=()=>`<svg viewBox="0 0 100 108" aria-hidden="true"><path class="body" d="${JPATH}"/><path class="trim" d="${JTRIM}"/></svg>`;
+const miniJersey=num=>`<span class="mj">${jerseySvg()}<b>${esc(num)}</b></span>`;
 function teamSwitch(){
   return `<div class="teamsw">${[0,1].map(k=>`<button class="t${k} ${S.ui.team===k?'on':''}" data-a="team" data-v="${k}">${esc(teamName(k))}</button>`).join('')}</div>`;
 }
@@ -503,9 +608,9 @@ function vScore(){
   const pfCls=id=>{const f=tot(id,k,K.PF);return f>=s.out?'fo':f>=s.warn?'fw':''};
   const inPend=id=>t.pend.some(x=>x[0]===id||x[1]===id);
   const cards=[0,1,2,3,4].map(i=>{const id=t.court[i];
-    if(!id)return `<div class="card empty">Open spot<br>tap IN on the bench</div>`;
-    const pl=P(id);return `<div class="card ${t.sel===id?'sel':''} ${t.pOut===id?'po':''} ${inPend(id)?'pend':''}" data-a="sel" data-v="${id}" role="button" tabindex="0">
-      <div class="j">${esc(pl.num)}</div><div class="nm">${esc(pl.name)}</div>
+    if(!id)return `<div class="card empty"><div class="jer">${jerseySvg()}<span class="jj">Open</span></div><div class="ln">Tap IN on the bench</div></div>`;
+    const pl=P(id);return `<div class="card ${t.sel===id?'sel':''} ${t.pOut===id?'po':''} ${inPend(id)?'pend':''}" data-a="sel" data-v="${id}" role="button" tabindex="0" aria-label="${esc('#'+pl.num+' '+pl.name)}">
+      <div class="jer">${jerseySvg()}<span class="jn">${esc(pl.name)}</span><span class="jj">${esc(pl.num)}</span></div>
       <div class="ln">${tot(id,k,K.PTS)} pts · <span class="${pfCls(id)}">${tot(id,k,K.PF)} PF</span></div>
       <button class="ob ${t.pOut===id?'on':''}" data-a="out" data-v="${id}" ${t.court.length<5?'disabled':''}>OUT</button></div>`}).join('');
   const sel=t.sel&&P(t.sel)?t.sel:null;
@@ -513,9 +618,9 @@ function vScore(){
   const line=sel?`${tot(sel,k,K.PTS)} PTS · 2P ${sm(K.M2)}/${sm(K.A2)} · 3P ${sm(K.M3)}/${sm(K.A3)} · FT ${sm(K.FTM)}/${sm(K.FTA)} · REB ${sm(K.REB)} · AST ${sm(K.AST)} · STL ${sm(K.STL)} · BLK ${sm(K.BLK)} · TO ${sm(K.TO)} · <span class="${pfCls(sel)}">PF ${sm(K.PF)}</span>`:'';
   const nRot=Math.min(+S.ui.rot||0,t.bench.length);
   const bench=t.bench.map((id,i)=>{const pl=P(id);return `<div class="row ${t.sel===id?'sel':''} ${t.pIn===id?'pi':''} ${inPend(id)?'pend':''}" data-a="sel" data-v="${id}">
-      <span class="j">${esc(pl.num)}</span><span class="nm">${esc(pl.name)}${i<nRot&&t.court.length===5?'<span class="nx">next</span>':''}<small>${tot(id,k,K.PTS)} pts · <span class="${pfCls(id)}">${tot(id,k,K.PF)} PF</span></small></span>
+      ${miniJersey(pl.num)}<span class="nm">${esc(pl.name)}<small>${i<nRot&&t.court.length===5?'<span class="nx" style="margin:0 6px 0 0">next</span>':''}${tot(id,k,K.PTS)} pts · <span class="${pfCls(id)}">${tot(id,k,K.PF)} PF</span></small></span>
       <button class="ar" data-a="up" data-v="${id}" aria-label="Move up" ${i?'':'disabled'}>↑</button><button class="ar" data-a="dn" data-v="${id}" aria-label="Move down" ${i<t.bench.length-1?'':'disabled'}>↓</button>
-      <button class="ib ${t.pIn===id?'on':''}" data-a="in" data-v="${id}">IN</button></div>`}).join('')||'<p class="mut">No bench players. Add players on the Game tab.</p>';
+      <button class="ib ${t.pIn===id?'on':''}" data-a="in" data-v="${id}">IN</button></div>`}).join('')||'<p class="mut">No bench players. Add players on the Game Setup tab.</p>';
   const pend=t.pend.map(([o,i],n)=>`<li><span><b class="o">OUT ${esc(tag(o))}</b> → <b class="i">IN ${esc(tag(i))}</b></span><button class="ar" data-a="unp" data-v="${n}" aria-label="Remove pair">×</button></li>`).join('')
     +(t.pOut?`<li><span><b class="o">OUT ${esc(tag(t.pOut))}</b> → tap IN on the bench</span></li>`:t.pIn?`<li><span>tap OUT on court → <b class="i">IN ${esc(tag(t.pIn))}</b></span></li>`:'')
     ||'<li class="mut">No subs pending. Tap OUT on court, then IN on the bench.</li>';
@@ -547,20 +652,34 @@ function vGame(){
   const cols=[['In',K.IN],['2PA',K.A2],['2PM',K.M2],['3PA',K.A3],['3PM',K.M3],['FTA',K.FTA],['FTM',K.FTM],['PTS',K.PTS],['AST',K.AST],['PF',K.PF],['REB',K.REB],['STL',K.STL],['BLK',K.BLK],['TO',K.TO]];
   const edRows=sortPl(t.players).map(p=>{const r=st(p.id,k)[ep];const chk=r[K.M2]>r[K.A2]||r[K.M3]>r[K.A3]||r[K.FTM]>r[K.FTA];
     return `<tr><td class="l b">${esc(p.num)}</td><td class="l">${esc(p.name)}</td>${cols.map(([h,c])=>c===K.PTS?`<td class="b">${ptsRow(r)}</td>`:`<td><button data-a="ed" data-k="${k}" data-v="${p.id}" data-c="${c}">${c===K.IN?(r[c]?'✓':'–'):r[c]}</button></td>`).join('')}<td class="flag">${chk?'Makes &gt; Att':''}</td></tr>`}).join('');
+  const c=S.settings.colors;
+  const numCtl=(which,cur)=>`<div class="sw" style="margin:0"><button data-a="numauto" data-k="${which}" class="${cur?'':'on'}" style="width:auto;border-radius:10px;padding:0 12px;min-height:44px">Auto</button><input type="color" value="${esc(cur||'#ffffff')}" data-c="color-${which}" aria-label="Number colour"></div>`;
+  const preview=k=>`<span class="mj" style="width:64px;height:69px;color:${k?'var(--oppInk)':'var(--usInk)'}"><svg viewBox="0 0 100 108" aria-hidden="true"><path class="body" d="${JPATH}" style="fill:${k?'var(--opp)':'var(--us)'};stroke:${k?'var(--oppTextL)':'var(--usTextL)'}"/><path class="trim" d="${JTRIM}"/></svg><b style="font-size:24px;top:36%">${esc((T(k).players[0]||{num:'00'}).num)}</b></span>`;
   return `<div class="grid2">
    <section class="box"><h2>Game info</h2><div class="form">
      <label>Date<input type="date" value="${esc(g.date)}" data-c="gdate"></label>
      <label>Location<input value="${esc(g.loc)}" data-c="gloc"></label>
-     <label>Opponent<input value="${esc(g.opp)}" data-c="gopp" placeholder="Opponent name"></label>
      <label>${esc(teamName(0))} is<select data-c="gha"><option ${g.ha==='Home'?'selected':''}>Home</option><option ${g.ha==='Away'?'selected':''}>Away</option></select></label></div>
      <h3>Rules</h3><div class="form">
      <label>Player foul warning at<input type="number" min="1" max="10" value="${s.warn}" data-c="swarn"></label>
      <label>Player foul-out at<input type="number" min="1" max="10" value="${s.out}" data-c="sout"></label>
      <label>Team bonus at (fouls / period)<input type="number" min="1" max="20" value="${s.bonus}" data-c="sbonus"></label></div>
      <h3>Finish</h3><div class="acts"><button class="pri" data-a="savegame">Save game to season</button><button data-a="cleargame">New game (clear)</button></div>
-     <p class="mut">Save game adds one line per ${esc(teamName(0))} player to the season record, like Save Game in Excel. New game keeps ${esc(teamName(0))}'s roster and Home/Away.</p></section>
-   <section class="box"><h2>${esc(teamName(0))} roster <small>${T(0).players.length} of 15</small></h2>${roster(0)}<p class="mut">Adding a player here also adds them to the season roster. Renaming updates past games too.</p></section>
-   <section class="box"><h2>${esc(teamName(1))} roster <small>${T(1).players.length} of 15</small></h2>${roster(1)}</section>
+     <p class="mut">Save game adds one line per ${esc(teamName(0))} player to the season record, like Save Game in Excel, and remembers the opponent. New game keeps your roster and Home/Away.</p></section>
+   <section class="box"><h2><span style="display:flex;align-items:center;gap:12px">${preview(0)} Your team</span><small>season team · ${T(0).players.length} of 15 players</small></h2>
+     <div class="form"><label>Team name<input value="${esc(s.team)}" data-c="steam" maxlength="30" placeholder="Your team name"></label>
+     <label>Scoreboard name (optional)<input value="${esc(s.short||'')}" data-c="sshort" maxlength="12" placeholder="Short name"></label></div>
+     <h3>Jersey colour</h3>${swatches('us',c.us)}
+     <h3>Number colour</h3>${numCtl('usnum',isHex(c.usNum)?c.usNum:'')}
+     <h3>Roster</h3>${roster(0)}<p class="mut">Adding a player also adds them to the season roster. Renaming updates past games too.</p></section>
+   <section class="box"><h2><span style="display:flex;align-items:center;gap:12px">${preview(1)} Opponent</span><small>this game · ${T(1).players.length} of 15 players</small></h2>
+     <div class="acts" style="margin-bottom:8px"><select data-c="loadopp" aria-label="Saved opponents"><option value="">${S.opps.length?'Load a saved opponent…':'No saved opponents yet'}</option>${S.opps.map(o=>`<option value="${esc(o.name)}">${esc(o.name)} (${o.players.length})</option>`).join('')}</select>
+     <button data-a="saveopp">Save to opponents list</button></div>
+     <div class="form"><label>Opponent name<input value="${esc(g.opp)}" data-c="gopp" maxlength="30" placeholder="Opponent name"></label>
+     <label>Scoreboard name (optional)<input value="${esc(g.oppShort||'')}" data-c="goshort" maxlength="12" placeholder="Short name"></label></div>
+     <h3>Jersey colour ${isHex(g.oppColor)?'<button data-a="colgame" style="min-height:36px;font-size:13px;margin-left:8px">Use default</button>':''}</h3>${swatches('game',oppColor())}
+     <h3>Number colour</h3>${numCtl('oppnum',isHex(g.oppNum)?g.oppNum:'')}
+     <h3>Roster</h3>${roster(1)}<p class="mut">Saved opponents keep their name, colours and roster, ready for the next time you play them.</p></section>
    <section class="box" style="grid-column:1/-1"><h2>Game detail <small>tap a number to add 1${S.ui.minus?' · <b class="flag">minus mode: tap takes 1 away</b>':''}</small></h2>
      <div class="acts" style="margin-bottom:10px"><div class="seg">${[0,1].map(x=>`<button class="${k===x?'on':''}" data-a="edteam" data-v="${x}">${esc(teamName(x))}</button>`).join('')}</div>
      <div class="seg">${PER.map((x,i)=>`<button class="${ep===i?'on':''}" data-a="edper" data-v="${i}">${x}</button>`).join('')}</div>
@@ -598,7 +717,7 @@ function vSummary(){
     <h3>Team fouls</h3><div class="scroll"><table><thead><tr><th class="l"></th>${PER.map(x=>`<th>${x}</th>`).join('')}<th>1st half</th><th>2nd half</th><th>Game</th></tr></thead><tbody>${frow(0)}${frow(1)}</tbody></table></div>
     <h3>Team stats</h3><div class="scroll"><table><thead><tr><th class="l"></th><th>FTA</th><th>FTM</th><th>FT%</th><th>REB</th><th>STL</th><th>BLK</th><th>TO</th><th>FG%</th><th>2P%</th><th>3P%</th></tr></thead><tbody>${ts(0)}${ts(1)}</tbody></table></div>
     <h3>Highlights</h3><ul>${hl.join('')||'<li class="mut">No foul warnings or bonus periods yet.</li>'}</ul>
-    <p class="mut">Halves are Q1+Q2 and Q3+Q4; OT counts toward the final only. Foul limits are set on the Game tab.</p></section>
+    <p class="mut">Halves are Q1+Q2 and Q3+Q4; OT counts toward the final only. Foul limits are set on the Game Setup tab.</p></section>
     <div class="seg"><button class="${sp<0?'on':''}" data-a="sumper" data-v="-1">Whole game</button>${PER.map((x,i)=>`<button class="${sp===i?'on':''}" data-a="sumper" data-v="${i}">${x}</button>`).join('')}</div>
     ${box(0)}${box(1)}</div>`;
 }
@@ -614,13 +733,13 @@ function vSeason(){
     <div class="scroll"><table><thead><tr><th class="l">#</th><th class="l">Player</th><th>GP</th><th>Qtrs</th><th>PTS</th><th>PPG</th><th>2PM</th><th>3PM</th><th>High</th><th>2PA</th><th>2P%</th><th>3PA</th><th>3P%</th><th>FG%</th><th>FTA</th><th>FTM</th><th>FT%</th><th>AST</th><th>APG</th><th>PF</th><th>PF/G</th><th>Foul-outs</th><th>REB</th><th>RPG</th><th>STL</th><th>SPG</th><th>BLK</th><th>BPG</th><th>TO</th><th>TOPG</th></tr></thead>
     <tbody>${rows.map(r=>`<tr><td class="l b">${esc(r.num)}</td><td class="l">${esc(r.name)}${r.inRoster?'':' <span class="flag">not on roster</span>'}</td><td>${r.gp}</td>${cells(r,r.gp)}</tr>`).join('')}</tbody>
     <tfoot><tr><td></td><td class="l">Team</td><td>${n}</td>${cells(T2,n)}</tr></tfoot></table></div>
-    <p class="${missing.length?'flag':'okc'}">${missing.length?'Saved lines with names not on the season roster: '+missing.map(r=>esc(r.name)).join(', ')+'. Fix the spelling on the Game tab roster.':'✓ Every saved player line matches a name on the roster.'}</p>
+    <p class="${missing.length?'flag':'okc'}">${missing.length?'Saved lines with names not on the season roster: '+missing.map(r=>esc(r.name)).join(', ')+'. Fix the spelling on the Game Setup tab roster.':'✓ Every saved player line matches a name on the roster.'}</p>
     <p class="mut">Shooting percentages only count games where attempts were recorded. Foul-outs count games with ${s.out}+ fouls.</p></section>
     <section class="box"><h2>Game log <small>tap a game to see its player lines</small></h2>
     ${games.map(g=>{const r=result(g);return `<details><summary><span class="wl ${r}">${r}</span><b>Game ${g.game}</b><span>${esc(fmtDate(g.date))}</span><span>${g.ha==='Away'?'at':'vs'} ${esc(g.opp)}</span><span class="n">${g.tp}-${g.op}</span></summary>
       <div class="scroll"><table><thead><tr><th class="l">#</th><th class="l">Player</th><th>Qtrs</th><th>PTS</th><th>2PA</th><th>2PM</th><th>3PA</th><th>3PM</th><th>FTA</th><th>FTM</th><th>AST</th><th>PF</th><th>REB</th><th>STL</th><th>BLK</th><th>TO</th></tr></thead><tbody>
       ${g.lines.map(l=>`<tr><td class="l">${esc(l.num)}</td><td class="l">${esc(l.name)}</td><td>${l.qtrs}</td><td class="b">${2*l.m2+3*l.m3+l.ftm}</td><td>${l.a2??''}</td><td>${l.m2}</td><td>${l.a3??''}</td><td>${l.m3}</td><td>${l.fta}</td><td>${l.ftm}</td><td>${l.ast}</td><td>${l.pf}</td><td>${l.reb}</td><td>${l.stl}</td><td>${l.blk}</td><td>${l.to}</td></tr>`).join('')}</tbody></table></div>
-      <button data-a="delgame" data-v="${g.game}" style="margin-top:8px">Delete Game ${g.game} from the season</button></details>`}).join('')||'<p class="mut">No games saved yet. Import your Excel scorebook on the Data tab, or save a game from the Game tab.</p>'}
+      <button data-a="delgame" data-v="${g.game}" style="margin-top:8px">Delete Game ${g.game} from the season</button></details>`}).join('')||'<p class="mut">No games saved yet. Import your Excel scorebook on the Data tab, or save a game from the Game Setup tab.</p>'}
     </section></div>`;
 }
 function vData(){
@@ -639,8 +758,14 @@ function vData(){
    <section class="box"><h2>Backup</h2><p>A backup holds everything in the app: season record, roster, settings and the current game.</p>
      <div class="acts"><button class="pri" data-a="backup">Save a backup</button><button data-a="restore">Restore a backup</button></div>
      <p class="mut">Last backup: ${S.lastBackup?esc(new Date(S.lastBackup).toLocaleString()):'never'}. Save one after every game and keep it in iCloud Drive or OneDrive.</p></section>
-   <section class="box"><h2>Settings</h2><div class="form"><label>Our team name<input value="${esc(S.settings.team)}" data-c="steam"></label></div>
-     <h3>This device</h3><ul class="mut">
+   <section class="box"><h2>Appearance</h2>
+     <div class="seg">${[['auto','Automatic'],['light','Light'],['dark','Dark']].map(([v,l])=>`<button class="${S.settings.colors.theme===v?'on':''}" data-a="theme" data-v="${v}">${l}</button>`).join('')}</div>
+     <p class="mut">Automatic follows the device's light or dark setting. Team names and colours are on the Game Setup tab.</p>
+     <h3><span class="chip" style="background:${esc(S.settings.colors.opp)}"></span>New opponents start in</h3>${swatches('opp',S.settings.colors.opp)}
+     <div class="acts" style="margin-top:10px"><button data-a="colreset">Back to the original colours</button></div>
+     <h3>Saved opponents</h3>${S.opps.length?`<ul class="pl">${S.opps.map((o,i)=>`<li><span><span class="chip" style="background:${esc(o.color)}"></span>${esc(o.name)} <span class="mut">${o.players.length} players</span></span><button data-a="delopp" data-v="${i}" style="min-height:40px">Delete</button></li>`).join('')}</ul>`:'<p class="mut">None yet. Opponents are saved when you save a game, or with Save to opponents list on the Game Setup tab.</p>'}</section>
+   <section class="box"><h2>This device</h2>
+ul class="mut">
      <li>${standalone?'✓ Running as a home-screen app.':'To install: in Safari tap Share, then <b>Add to Home Screen</b>.'}</li>
      <li>${sw?'Offline mode is available once the page has loaded with internet.':'Offline mode needs the app to be opened from its https web address.'}</li>
      <li>Data is saved on this device only, after every tap. The home-screen app and a Safari tab keep separate data, so always use the home-screen icon.</li></ul>
@@ -683,7 +808,7 @@ function backup(){
 async function restore(file){
   try{const j=JSON.parse(await file.text());const d=j.data||j;if(!d.g||!d.settings||!Array.isArray(d.log))throw Error('This is not a Scorebook backup.');
     if(!await ask('Restore backup','Replace everything in the app with this backup ('+d.log.length+' saved games)?','Restore','Cancel',true))return;
-    S=d;S.ui=Object.assign(fresh().ui,S.ui||{});save();render();toast('Backup restored.');}
+    S=d;S.ui=Object.assign(fresh().ui,S.ui||{});S.settings.colors=Object.assign({us:'#d9480f',opp:'#a51d1d',usNum:'',theme:'auto'},S.settings.colors||{});if(!Array.isArray(S.opps))S.opps=[];save();render();toast('Backup restored.');}
   catch(e){info('Could not restore','<p>'+esc(e.message)+'</p>')}
 }
 
@@ -792,6 +917,14 @@ document.addEventListener('click',e=>{
     case 'minus':S.ui.minus=!S.ui.minus;save();render();break;
     case 'ed':edCell(k,v,+el.dataset.c);break;
     case 'sumper':S.ui.sumPer=+v;save();render();break;
+    case 'color':setColor(el.dataset.k,v);break;
+    case 'theme':S.settings.colors.theme=v;save();render();break;
+    case 'colgame':delete G().oppColor;save();render();break;
+    case 'numauto':if(el.dataset.k==='usnum')S.settings.colors.usNum='';else delete G().oppNum;save();render();break;
+    case 'saveopp':saveOpp();break;
+    case 'delopp':(async()=>{const o=S.opps[+v];if(o&&await ask('Delete saved opponent','Remove '+esc(o.name)+' from your opponents list?','Delete','Cancel',true)){S.opps.splice(+v,1);save();render()}})();break;
+    case 'wsw':{const w=$('#wc');if(w)w.value=v;for(const x of document.querySelectorAll('#dlg .sw button'))x.classList.toggle('on',x===el);}break;
+    case 'colreset':S.settings.colors={us:'#d9480f',opp:'#a51d1d',usNum:'',theme:S.settings.colors.theme};delete G().oppColor;delete G().oppNum;save();render();toast('Original colours restored.');break;
     case 'savegame':saveGame();break;
     case 'cleargame':clearGame();break;
     case 'delgame':(async()=>{if(await ask('Delete game','Delete Game '+v+' from the season record? (Excel is not changed.)','Delete','Cancel',true)){S.log=S.log.filter(g=>g.game!==+v);save();render();toast('Game '+v+' deleted.')}})();break;
@@ -800,18 +933,22 @@ document.addEventListener('click',e=>{
     case 'explog':exportLog();break;
     case 'backup':backup();break;
     case 'restore':$('#fileJ').click();break;
-    case 'reset':(async()=>{if(await ask('Erase all app data','This deletes the season record, rosters and current game from this device. Save a backup first. Continue?','Erase everything','Cancel',true)){S=fresh();save();render();toast('App data erased.')}})();break;
+    case 'reset':(async()=>{if(await ask('Erase all app data','This deletes the season record, rosters and current game from this device. Save a backup first. Continue?','Erase everything','Cancel',true)){S=fresh();save();render();toast('App data erased.');welcome()}})();break;
   }
 });
 document.addEventListener('change',e=>{
   const el=e.target,c=el.dataset.c,a=el.dataset.a;
   if(a==='instant'){S.ui.instant=el.checked;save();toast(el.checked?'Instant subs on: OUT then IN applies at once.':'Instant subs off: pairs wait for Confirm.');return}
   if(a==='rotn'){S.ui.rot=+el.value;save();render();return}
-  if(!c)return;const g=G(),s=S.settings;
+  if(!c)return;if(c.startsWith('color-')){setColor(c.slice(6),el.value);return}
+  const g=G(),s=S.settings;
   switch(c){
     case 'gdate':g.date=el.value;break;case 'gloc':g.loc=el.value.trim();break;case 'gopp':g.opp=el.value.trim();break;case 'gha':g.ha=el.value;break;
     case 'swarn':s.warn=Math.max(1,+el.value||3);break;case 'sout':s.out=Math.max(1,+el.value||5);break;case 'sbonus':s.bonus=Math.max(1,+el.value||5);break;
-    case 'steam':s.team=el.value.trim()||'Home team';break;
+    case 'steam':s.team=el.value.trim();break;
+    case 'sshort':s.short=el.value.trim();break;
+    case 'goshort':g.oppShort=el.value.trim();break;
+    case 'loadopp':if(el.value)loadOpp(el.value);return;
     case 'pnum':return editPlayer(+el.dataset.k,el.dataset.v,'num',el.value);
     case 'pname':return editPlayer(+el.dataset.k,el.dataset.v,'name',el.value);
   }
@@ -842,7 +979,7 @@ function resolveBuf(){clearTimeout(bufT);const n=buf;buf='';if(!n)return;const i
   if(!id)return toast('No #'+n+' on '+teamName(S.ui.team)+'.',true);selectPlayer(id);toast(tag(id)+' selected')}
 
 // ================= start =================
-render();
+render();welcome();
 if('serviceWorker' in navigator&&location.protocol==='https:'){navigator.serviceWorker.register('sw.js').catch(()=>{})}
 }
 </script>
