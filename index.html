@@ -19,9 +19,9 @@
    PICTURE: the live scoring panel itself; the scoreboard strip carries the game state.
    COLOR and TYPE: charcoal board, each team's own jersey colors, white sheet; system UI type, tabular numbers.
    LAYOUT: board on top, tabs, then court + stat pad left and bench/subs right; stacks in portrait. */
-:root{color-scheme:light;--bg:#eef0f3;--card:#fff;--ink:#15171c;--mut:#5b626e;--line:#dde1e7;--in:#0b62c4;--inbg:#e6f0fd;--out:#c42b2b;--outbg:#fde9e9;--ok:#1f7a3a;--us:#d9480f;--opp:#a51d1d;--usInk:#fff;--oppInk:#fff;--usTintL:#fdeadf;--usTintD:#3a2213;--oppTintL:#f8e2e2;--oppTintD:#3a1515;--usTextL:#c2410c;--usTextD:#ff8a3d;--oppTextL:#a51d1d;--oppTextD:#ff6b6b;--usBright:#ff8a3d;--oppBright:#ff6b6b;--acc:var(--us);--accInk:var(--usInk);--accbg:var(--usTintL);--accText:var(--usTextL);--board:#15171c}
-@media (prefers-color-scheme:dark){:root:not([data-theme=light]){color-scheme:dark;--bg:#0d0f13;--card:#171a20;--ink:#eef0f4;--mut:#9aa1ad;--line:#2a2f38;--accbg:var(--usTintD);--accText:var(--usTextD);--in:#5aa9ff;--inbg:#13263d;--out:#ff6b6b;--outbg:#3b1717;--ok:#58c27d}}
-:root[data-theme=dark]{color-scheme:dark;--bg:#0d0f13;--card:#171a20;--ink:#eef0f4;--mut:#9aa1ad;--line:#2a2f38;--accbg:var(--usTintD);--accText:var(--usTextD);--in:#5aa9ff;--inbg:#13263d;--out:#ff6b6b;--outbg:#3b1717;--ok:#58c27d}
+:root{color-scheme:light;--bg:#eef0f3;--card:#fff;--ink:#15171c;--mut:#5b626e;--line:#dde1e7;--in:#0b62c4;--inbg:#e6f0fd;--out:#c42b2b;--outbg:#fde9e9;--ok:#1f7a3a;--us:#d9480f;--opp:#a51d1d;--usInk:#fff;--oppInk:#fff;--usTintL:#fdeadf;--usTintD:#3a2213;--oppTintL:#f8e2e2;--oppTintD:#3a1515;--usTextL:#c2410c;--usTextD:#ff8a3d;--oppTextL:#a51d1d;--oppTextD:#ff6b6b;--usBright:#ff8a3d;--oppBright:#ff6b6b;--acc:var(--us);--accInk:var(--usInk);--accbg:var(--usTintL);--accText:var(--usTextL);--board:#15171c;--warnbg:#fff1b8;--warnline:#e0a800}
+@media (prefers-color-scheme:dark){:root:not([data-theme=light]){color-scheme:dark;--warnbg:#3d3410;--warnline:#c99700;--bg:#0d0f13;--card:#171a20;--ink:#eef0f4;--mut:#9aa1ad;--line:#2a2f38;--accbg:var(--usTintD);--accText:var(--usTextD);--in:#5aa9ff;--inbg:#13263d;--out:#ff6b6b;--outbg:#3b1717;--ok:#58c27d}}
+:root[data-theme=dark]{color-scheme:dark;--warnbg:#3d3410;--warnline:#c99700;--bg:#0d0f13;--card:#171a20;--ink:#eef0f4;--mut:#9aa1ad;--line:#2a2f38;--accbg:var(--usTintD);--accText:var(--usTextD);--in:#5aa9ff;--inbg:#13263d;--out:#ff6b6b;--outbg:#3b1717;--ok:#58c27d}
 body.opp{--acc:var(--opp);--accInk:var(--oppInk);--accbg:var(--oppTintL);--accText:var(--oppTextL)}
 @media (prefers-color-scheme:dark){:root:not([data-theme=light]) body.opp{--accbg:var(--oppTintD);--accText:var(--oppTextD)}}
 :root[data-theme=dark] body.opp{--accbg:var(--oppTintD);--accText:var(--oppTextD)}
@@ -116,6 +116,8 @@ h3{font-size:16px;margin:16px 0 8px}
 .mj b{position:absolute;left:0;right:0;top:38%;text-align:center;font-size:15px;font-weight:900;line-height:1;font-variant-numeric:tabular-nums}
 .card .ln{font-size:13px;color:var(--mut)}
 .card.sel{border-color:var(--accText);background:var(--accbg)}
+.card.fwarn{background:var(--warnbg)}
+.card.fwarn:not(.sel){border-color:var(--warnline)}
 .card.po{background:var(--outbg);border-color:var(--out)}
 .card.pend{opacity:.55}
 .card.empty{color:var(--mut);font-size:13px;cursor:default;border-style:dashed}
@@ -145,6 +147,8 @@ h3{font-size:16px;margin:16px 0 8px}
 .row .nm{flex:1;font-weight:650;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .row .nm small{display:block;font-weight:400;color:var(--mut);font-size:13px}
 .row.sel{border-color:var(--accText);background:var(--accbg)}
+.row.fwarn{background:var(--warnbg)}
+.row.fwarn:not(.sel){border-color:var(--warnline)}
 .row.pi{background:var(--inbg)}
 .row.pend{opacity:.55}
 .row .ib{border-color:var(--in);color:var(--in);min-width:64px}
@@ -331,6 +335,7 @@ function needPlayer(){
 }
 function bump(id,k,c,d=1){const r=st(id,k)[G().per];r[c]=Math.max(0,r[c]+d)}
 // ---- foul-outs ----
+const inFoulTrouble=(id,k)=>tot(id,k,K.PF)>=S.settings.warn&&!fouledOut(id,k);
 const fouledOut=(id,k)=>S.settings.forceSub!==false&&tot(id,k,K.PF)>=S.settings.out;
 const eligibleBench=k=>T(k).bench.filter(id=>!fouledOut(id,k));
 function foulSub(k,out,inn){
@@ -659,7 +664,7 @@ function vScore(){
   const inPend=id=>t.pend.some(x=>x[0]===id||x[1]===id);
   const cards=[0,1,2,3,4].map(i=>{const id=t.court[i];
     if(!id)return `<div class="card empty"><div class="jer">${jerseySvg()}<span class="jj">Open</span></div><div class="ln">Tap IN on the bench</div></div>`;
-    const pl=P(id),fo=fouledOut(id,k);return `<div class="card ${t.sel===id?'sel':''} ${t.pOut===id?'po':''} ${inPend(id)?'pend':''} ${fo?'fout':''}" data-a="sel" data-v="${id}" role="button" tabindex="0" aria-label="${esc('#'+pl.num+' '+pl.name)}">
+    const pl=P(id),fo=fouledOut(id,k);return `<div class="card ${t.sel===id?'sel':''} ${inFoulTrouble(id,k)?'fwarn':''} ${t.pOut===id?'po':''} ${inPend(id)?'pend':''} ${fo?'fout':''}" data-a="sel" data-v="${id}" role="button" tabindex="0" aria-label="${esc('#'+pl.num+' '+pl.name)}">
       <div class="jer">${jerseySvg()}<span class="jn">${esc(pl.name)}</span><span class="jj">${esc(pl.num)}</span></div>${fo?'<div class="fob">FOULED OUT</div>':''}
       <div class="ln">${tot(id,k,K.PTS)} pts · <span class="${pfCls(id)}">${tot(id,k,K.PF)} PF</span></div>
       ${fo?`<button class="rb" data-a="replace" data-v="${id}">Replace</button>`:`<button class="ob ${t.pOut===id?'on':''}" data-a="out" data-v="${id}" ${t.court.length<5?'disabled':''}>OUT</button>`}</div>`}).join('');
@@ -667,7 +672,7 @@ function vScore(){
   const r=sel?st(sel,k):null,sm=c=>r.reduce((a,x)=>a+x[c],0);
   const line=sel?`${tot(sel,k,K.PTS)} PTS · 2P ${sm(K.M2)}/${sm(K.A2)} · 3P ${sm(K.M3)}/${sm(K.A3)} · FT ${sm(K.FTM)}/${sm(K.FTA)} · REB ${sm(K.REB)} · AST ${sm(K.AST)} · STL ${sm(K.STL)} · BLK ${sm(K.BLK)} · TO ${sm(K.TO)} · <span class="${pfCls(sel)}">PF ${sm(K.PF)}</span>`:'';
   const nRot=Math.min(+S.ui.rot||0,t.bench.length);
-  const bench=t.bench.map((id,i)=>{const pl=P(id),fo=fouledOut(id,k);return `<div class="row ${t.sel===id?'sel':''} ${t.pIn===id?'pi':''} ${inPend(id)?'pend':''} ${fo?'fout':''}" data-a="sel" data-v="${id}">
+  const bench=t.bench.map((id,i)=>{const pl=P(id),fo=fouledOut(id,k);return `<div class="row ${t.sel===id?'sel':''} ${inFoulTrouble(id,k)?'fwarn':''} ${t.pIn===id?'pi':''} ${inPend(id)?'pend':''} ${fo?'fout':''}" data-a="sel" data-v="${id}">
       ${miniJersey(pl.num)}<span class="nm">${esc(pl.name)}<small>${fo?'<b class="fo">Fouled out · </b>':i<nRot&&t.court.length===5?'<span class="nx" style="margin:0 6px 0 0">next</span>':''}${tot(id,k,K.PTS)} pts · <span class="${pfCls(id)}">${tot(id,k,K.PF)} PF</span></small></span>
       <button class="ar" data-a="up" data-v="${id}" aria-label="Move up" ${i?'':'disabled'}>↑</button><button class="ar" data-a="dn" data-v="${id}" aria-label="Move down" ${i<t.bench.length-1?'':'disabled'}>↓</button>
       <button class="ib ${t.pIn===id?'on':''}" data-a="in" data-v="${id}" ${fo?'disabled':''}>IN</button></div>`}).join('')||'<p class="mut">No bench players. Add players on the Game Setup tab.</p>';
