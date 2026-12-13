@@ -356,7 +356,7 @@ let VIEW=null;const EMPTY_G=freshGame();
 // changes are compared with what was last synced (by fingerprint) and only the differences are sent.
 const FB='https://www.gstatic.com/firebasejs/13.4.0/';
 const DEVICE=(()=>{try{let d=localStorage.getItem('scorebook-device');if(!d){d=Math.random().toString(36).slice(2,10);localStorage.setItem('scorebook-device',d)}return d}catch(e){return 'dev'+Math.random().toString(36).slice(2,6)}})();
-const CL={site:null,reqs:[],reqMap:{},reqFirst:true,dir:null,listed:false,viewers:[],pubId:null,pubLiveT:null,pubLiveHash:'',pend:{},retryT:null,api:null,state:'off',err:'',user:null,teams:null,unsub:[],team:null,members:[],owner:null,first:{},cloudGames:{},cloudOpps:{},pushT:null,liveT:null,liveHash:'',inflight:0,lastSync:null,watchUnsub:null};
+const CL={admins:[],ownerEmail:'',transferTo:'',site:null,reqs:[],reqMap:{},reqFirst:true,dir:null,listed:false,viewers:[],pubId:null,pubLiveT:null,pubLiveHash:'',pend:{},retryT:null,api:null,state:'off',err:'',user:null,teams:null,unsub:[],team:null,members:[],owner:null,first:{},cloudGames:{},cloudOpps:{},pushT:null,liveT:null,liveHash:'',inflight:0,lastSync:null,watchUnsub:null};
 const hsh=s=>{let h=5381;for(let i=0;i<s.length;i++)h=((h<<5)+h+s.charCodeAt(i))|0;return (h>>>0).toString(36)+'.'+s.length};
 const oppKey=name=>String(name).toLowerCase().replace(/[^a-z0-9]+/g,'-').replace(/^-+|-+$/g,'')||'opponent';
 const newGameId=()=>'g'+Date.now().toString(36)+Math.random().toString(36).slice(2,6);
@@ -417,7 +417,8 @@ async function cloudStart(){
   setStatus('loading');
   try{CL.api=await (window.__scorebookAdapter||firebaseAdapter)(S.cloud.config)}
   catch(e){CL.api=null;return setStatus('unavailable',navigator.onLine?String(e.message||e):'No internet yet. Cloud sync starts when this device is online.')}
-  CL.api.onAuth(u=>{CL.user=u;if(!u){cloudStop();CL.teams=null;return setStatus('signedout')}
+  CL.api.onAuth(u=>{CL.user=u;if(!u){cloudStop();CL.teams=null;if(S.cloud.authEmail&&!window.__scorebookTestNoWall){S.cloud.authEmail=null;saveLocal();location.replace(location.pathname+'#staff');location.reload();return}return setStatus('signedout')}
+    if(u.verified&&S.cloud.authEmail!==u.email){S.cloud.authEmail=u.email;saveLocal()}
     if(!u.verified)return setStatus('verify');
     if(S.cloud.teamId)cloudConnect();else{setStatus('noteam');loadTeams()}});
 }
@@ -442,11 +443,12 @@ function onReqs(ch){
   else if(added.length)toast('Access request from '+added.join(', ')+': Data tab, Cloud sync.');
   CL.reqFirst=false;reqBadge();if(S.ui.tab==='data')softRender();
 }
-function reqBadge(){const b=$('#tabs [data-v=data]');if(!b)return;const n=role()==='owner'?CL.reqs.length:0;b.innerHTML='Data'+(n?` <span class="reqbadge">${n}</span>`:'')}
+function reqBadge(){const b=$('#tabs [data-v=data]');if(!b)return;const n=isAdminRole()?CL.reqs.length:0;b.innerHTML='Data'+(n?` <span class="reqbadge">${n}</span>`:'')}
 function onTeamDoc(d){
   const h=S.cloud.hashes;
   if(!d){if(CL.first.team){CL.first.team=false;return setStatus('error','That team space no longer exists. Leave it and create or join another.')}return}
-  CL.members=d.members||[];CL.owner=d.owner;CL.team=d.name;CL.viewers=d.viewers||[];CL.pubId=d.pubId||null;CL.listed=!!d.listed;
+  CL.members=d.members||[];CL.owner=d.owner;CL.team=d.name;CL.viewers=d.viewers||[];CL.admins=d.admins||[];CL.ownerEmail=d.ownerEmail||'';CL.transferTo=d.transferTo||'';CL.pubId=d.pubId||null;CL.listed=!!d.listed;
+  if(CL.user&&d.owner===CL.user.uid&&d.ownerEmail!==CL.user.email)CL.api.set(teamPath(),{ownerEmail:CL.user.email,updatedAt:Date.now(),by:DEVICE},true).catch(()=>{});
   const remote=hsh((d.name||'')+'|'+d.json),local=hsh(S.settings.team+'|'+teamBody());
   if(CL.first.team){CL.first.team=false;
     if(h.team===undefined||h.team===local||!canWrite()){applyTeamBody(d.name,d.json);h.team=hsh(S.settings.team+'|'+teamBody())}
@@ -570,9 +572,17 @@ async function cloudAction1(a,v){
     if(a==='cl-add'){const e=val('clMember').toLowerCase();if(!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(e))return toast('Type a full email address.',true);
       if(CL.members.includes(e))return toast(e+' is already a member.',true);
       const vw=v==='viewer'?[...CL.viewers.filter(x=>x!==e),e]:CL.viewers.filter(x=>x!==e);
-      await api.set(teamPath(),{members:[...CL.members,e],viewers:vw,updatedAt:Date.now(),by:DEVICE},true);toast(e+' added as '+(v==='viewer'?'view only':'a scorekeeper')+'. They can now sign in and join.');return}
-    if(a==='cl-role'){const [e,r]=v.split('|');const vw=r==='viewer'?[...CL.viewers.filter(x=>x!==e),e]:CL.viewers.filter(x=>x!==e);
-      await api.set(teamPath(),{viewers:vw,updatedAt:Date.now(),by:DEVICE},true);toast(e+' is now '+(r==='viewer'?'view only':'a scorekeeper')+'.');return}
+      await api.set(teamPath(),{members:[...CL.members,e],viewers:vw,admins:CL.admins.filter(x=>x!==e),updatedAt:Date.now(),by:DEVICE},true);toast(e+' added as '+(v==='viewer'?'view only':'a scorekeeper')+'. They can now sign in and join.');return}
+    if(a==='cl-role'){const [e,r]=v.split('|');if(e===CL.ownerEmail)return toast('The owner\'s access can\'t be changed.',true);
+      const vw=CL.viewers.filter(x=>x!==e),ad=CL.admins.filter(x=>x!==e);if(r==='viewer')vw.push(e);if(r==='admin')ad.push(e);
+      if(r==='admin'&&!await ask('Make co-owner','Make '+esc(e)+' a co-owner? Co-owners can do everything you can, including adding and removing members, except remove the owner or hand over ownership.','Make co-owner'))return;
+      await api.set(teamPath(),{viewers:vw,admins:ad,updatedAt:Date.now(),by:DEVICE},true);toast(e+' is now '+(r==='viewer'?'view only':r==='admin'?'a co-owner':'a scorekeeper')+'.');return}
+    if(a==='cl-transfer'){if(!await ask('Hand over ownership','Offer ownership of this team space to '+esc(v)+'? When they accept in their app, they become the owner and you become a co-owner.','Offer ownership'))return;
+      await api.set(teamPath(),{transferTo:v,updatedAt:Date.now(),by:DEVICE},true);toast('Ownership offered to '+v+'. They accept it in Data > Cloud sync.');return}
+    if(a==='cl-transfer-cancel'){await api.set(teamPath(),{transferTo:'',updatedAt:Date.now(),by:DEVICE},true);toast('Offer withdrawn.');return}
+    if(a==='cl-transfer-accept'){if(!await ask('Become the owner','Accept ownership of '+esc(CL.team||'this team space')+'? '+esc(CL.ownerEmail||'The current owner')+' becomes a co-owner.','Accept'))return;
+      const ad=[...new Set([...CL.admins.filter(x=>x!==CL.user.email),...(CL.ownerEmail?[CL.ownerEmail]:[])])];
+      await api.set(teamPath(),{owner:CL.user.uid,ownerEmail:CL.user.email,transferTo:'',admins:ad,updatedAt:Date.now(),by:DEVICE},true);toast('You are now the owner.');return}
     if(a==='cl-pub-on'){if(!await ask('Public team page','Make a public page anyone with the link can open, no account needed? It shows the record, season stats, every game\'s box score and the live game (while live sharing is on), with players by <b>jersey number only</b>. You can turn it off or replace the link any time.','Make the page'))return;
       await api.set(teamPath(),{pubId:randId(24),updatedAt:Date.now(),by:DEVICE},true);toast('Public page on. Copy the link below.');return}
     if(a==='cl-pub-new'){if(!await ask('New public link','Replace the link? The current link stops working right away; share the new one.','New link'))return;
@@ -586,16 +596,17 @@ async function cloudAction1(a,v){
       S.cloud.requested=Object.assign({},S.cloud.requested,{[tid]:want});saveLocal();render();toast('Request sent. You\'ll get access when the owner approves it; then tap Look again.');return}
     if(a==='cl-approve'){const [uid,r]=v.split('|'),q=CL.reqMap[uid];if(!q)return;const e=String(q.email).toLowerCase();
       const vw=r==='viewer'?[...CL.viewers.filter(x=>x!==e),e]:CL.viewers.filter(x=>x!==e);
-      await api.set(teamPath(),{members:CL.members.includes(e)?CL.members:[...CL.members,e],viewers:vw,updatedAt:Date.now(),by:DEVICE},true);
+      await api.set(teamPath(),{members:CL.members.includes(e)?CL.members:[...CL.members,e],viewers:vw,admins:CL.admins.filter(x=>x!==e),updatedAt:Date.now(),by:DEVICE},true);
       await api.del([...teamPath(),'requests',uid]);toast(e+' approved as '+(r==='viewer'?'view only':'a scorekeeper')+'.');return}
     if(a==='cl-decline'){if(!await ask('Decline request','Decline '+esc((CL.reqMap[v]||{}).email||'this request')+'?','Decline','Cancel',true))return;await api.del([...teamPath(),'requests',v]);return}
     if(a==='cl-site'){const t=val('siteTitle').slice(0,80),msg=(($('#siteMsg')||{}).value||'').trim().slice(0,1000);
       await api.set(['site','home'],{title:t,message:msg,teamId:S.cloud.teamId,updatedAt:Date.now()});CL.site={title:t,message:msg};toast('Homepage saved.');render();return}
     if(a==='cl-home-copy'){const url=location.origin+location.pathname.replace(/index\.html$/,'');try{await navigator.clipboard.writeText(url);toast('Homepage address copied.')}catch(e){toast(url)}return}
     if(a==='cl-pub-copy'){const url=pubUrl(CL.pubId);try{await navigator.clipboard.writeText(url);toast('Link copied.')}catch(e){const i=$('#clPubUrl');if(i){i.focus();i.select()}toast('Select the link and copy it.')}return}
-    if(a==='cl-remove'){if(v===CL.user.email)return toast('You can\'t remove yourself; you own this team space.',true);
+    if(a==='cl-remove'){if(v===CL.user.email)return toast('You can\'t remove yourself here. Ask another co-owner, or use Stop syncing this device.',true);
+      if(v===CL.ownerEmail)return toast('The owner can\'t be removed.',true);
       if(!await ask('Remove member','Remove '+esc(v)+' from the team space? They keep what is already on their devices but can no longer sync.','Remove','Cancel',true))return;
-      await api.set(teamPath(),{members:CL.members.filter(m=>m!==v),viewers:CL.viewers.filter(m=>m!==v),updatedAt:Date.now(),by:DEVICE},true);return}
+      await api.set(teamPath(),{members:CL.members.filter(m=>m!==v),viewers:CL.viewers.filter(m=>m!==v),admins:CL.admins.filter(m=>m!==v),...(CL.transferTo===v?{transferTo:''}:{}),updatedAt:Date.now(),by:DEVICE},true);return}
     if(a==='cl-sync'){cloudConnect();toast('Syncing…');return}
     if(a==='cl-look'){CL.teams=null;render();loadTeams();return}
     if(a==='cl-watch'){startWatch();return}
@@ -628,10 +639,12 @@ function cloudBox(){
       <ul class="pl">${d.map(t=>`<li class="mem"><span class="who"><span class="chip" style="background:${esc(isHex(t.color)?t.color:'#888')}"></span><b>${esc(t.name)}</b></span>${req[t.teamId]?`<span class="mut">Request sent (${req[t.teamId]==='viewer'?'view only':'scorekeeper'})</span>`:`<span class="memacts"><button data-a="cl-request" data-v="${esc(t.teamId)}|viewer">Request view only</button><button data-a="cl-request" data-v="${esc(t.teamId)}|scorekeeper">Request scorekeeper</button></span>`}</li>`).join('')}</ul>`})()}
     <div class="acts"><button data-a="cl-look">Look again</button><button class="pri" data-a="cl-create-team">Create a team space from this device</button><button data-a="cl-signout">Sign out</button></div>
     <p class="mut">Creating one uploads this device's season, rosters, opponents and settings for ${esc(teamName(0))}. You become its owner and can invite others.</p></section>`}
-  const isOwner=u&&CL.owner===u.uid,r=role(),ro=r==='viewer';
+  const isOwner=isAdminRole(),isTrueOwner=role()==='owner',r=role(),ro=r==='viewer';
   const when=CL.lastSync?new Date(CL.lastSync).toLocaleTimeString([], {hour:'numeric',minute:'2-digit'}):'';
-  const roleOf=m=>m===(u&&u.email)&&isOwner?'owner':CL.viewers.includes(m)?'viewer':'scorekeeper';
-  const memberRow=m=>{const mr=roleOf(m);return `<li class="mem"><span class="who">${esc(m)}${m===(u&&u.email)?' (you)':''}<br><span class="mut">${ROLE_NAME[mr]}</span></span>${isOwner&&m!==u.email?`<span class="memacts"><span class="seg"><button class="${mr==='scorekeeper'?'on':''}" data-a="cl-role" data-v="${esc(m)}|scorekeeper">Scorekeeper</button><button class="${mr==='viewer'?'on':''}" data-a="cl-role" data-v="${esc(m)}|viewer">View only</button></span><button data-a="cl-remove" data-v="${esc(m)}">Remove</button></span>`:''}</li>`};
+  const roleOf=m=>(m===CL.ownerEmail||(m===(u&&u.email)&&isTrueOwner))?'owner':CL.admins.includes(m)?'admin':CL.viewers.includes(m)?'viewer':'scorekeeper';
+  const memberRow=m=>{const mr=roleOf(m),me=m===(u&&u.email),edit=isOwner&&!me&&mr!=='owner';
+    const seg=k=>`<button class="${mr===k?'on':''}" data-a="cl-role" data-v="${esc(m)}|${k}">${ROLE_NAME[k]}</button>`;
+    return `<li class="mem"><span class="who">${esc(m)}${me?' (you)':''}<br><span class="mut">${ROLE_NAME[mr]}${CL.transferTo===m?' · ownership offered':''}</span></span>${edit?`<span class="memacts"><span class="seg">${seg('admin')}${seg('scorekeeper')}${seg('viewer')}</span><button data-a="cl-remove" data-v="${esc(m)}">Remove</button>${isTrueOwner&&mr!=='viewer'?(CL.transferTo===m?`<button data-a="cl-transfer-cancel">Withdraw offer</button>`:`<button data-a="cl-transfer" data-v="${esc(m)}">Make owner</button>`):''}</span>`:''}</li>`};
   const pub=CL.pubId?`<p>Anyone with this link can see the record, season stats, box scores and the live game, by jersey number only:</p>
       <div class="acts"><input id="clPubUrl" readonly value="${esc(pubUrl(CL.pubId))}" style="flex:3;font-size:13px" onclick="this.select()"><button class="pri" data-a="cl-pub-copy">Copy link</button><a class="btn" href="${esc(pubUrl(CL.pubId))}" target="_blank" rel="noopener">Open</a></div>
       ${isOwner?`<label class="tog"><input type="checkbox" data-a="cl-list" ${CL.listed?'checked':''}> List this team on the teams page (${esc(location.origin+location.pathname)}#teams)</label>
@@ -640,6 +653,7 @@ function cloudBox(){
     :isOwner?`<p class="mut">A link anyone can open without an account: record, season stats, box scores and the live game, with players by jersey number only (no names).</p><div class="acts"><button data-a="cl-pub-on">Make a public team page</button></div>`:'<p class="mut">Off. The owner can turn it on.</p>';
   return `<section class="box">${head}<p>${st==='error'||CL.err?`<b class="flag">${esc(CL.err)}</b>`:st==='connecting'?'Connecting…':navigator.onLine?`<b class="okc">✓ Synced</b>${when?' (last change '+when+')':''}`:'<b>Offline.</b> Changes are kept and sync when the device is back online.'}</p>
     <p class="mut">Team space <b>${esc(CL.team||teamName(0))}</b> · signed in as ${esc(u.email)} · your access: <b>${ROLE_NAME[r]||''}</b> · ${S.log.length} saved games, ${S.opps.length} saved opponents</p>
+    ${CL.transferTo&&CL.transferTo===u.email?`<div class="viewbar"><span><b>${esc(CL.ownerEmail||'The owner')}</b> offers you ownership of this team space.</span><button class="pri" data-a="cl-transfer-accept">Accept ownership</button></div>`:''}
     ${ro?'<p class="flag" style="font-weight:600">View only: you see the team’s season and live game, but changes made on this device are not shared. Ask the owner if you need to keep score.</p>':''}
     <h3>Live game</h3>
     ${ro?'':`<label class="tog"><input type="checkbox" data-a="cl-live" ${S.cloud.live?'checked':''}> Share this device's game in progress with the team${CL.pubId?' and the public page':''}</label>`}
@@ -652,7 +666,7 @@ function cloudBox(){
     ${isOwner&&CL.reqs.length?`<h3>Access requests <span class="reqbadge">${CL.reqs.length}</span></h3><ul class="pl">${CL.reqs.map(q=>`<li class="mem"><span class="who"><b>${esc(q.email)}</b> asks for <b>${q.want==='viewer'?'view only':'scorekeeper'}</b>${q.note?`<br><span class="mut">“${esc(q.note)}”</span>`:''}</span><span class="memacts"><button class="${q.want==='viewer'?'pri':''}" data-a="cl-approve" data-v="${esc(q.id)}|viewer">Approve view only</button><button class="${q.want==='scorekeeper'?'pri':''}" data-a="cl-approve" data-v="${esc(q.id)}|scorekeeper">Approve scorekeeper</button><button data-a="cl-decline" data-v="${esc(q.id)}">Decline</button></span></li>`).join('')}</ul>`:''}
     ${ro?((S.cloud.requested||{})[S.cloud.teamId]==='scorekeeper'?'<p class="mut">Scorekeeper access requested. The owner will see it in the app.</p>':`<div class="acts"><input id="reqNote" placeholder="Note for the owner (optional)" style="flex:1 1 100%"><button data-a="cl-request" data-v="${esc(S.cloud.teamId)}|scorekeeper">Request scorekeeper access</button></div>`):''}
     <h3>Members</h3><ul class="pl">${CL.members.map(memberRow).join('')}</ul>
-    ${isOwner?`<div class="acts"><input id="clMember" type="email" placeholder="coach@school.org" autocapitalize="off" style="flex:1 1 100%"><button data-a="cl-add" data-v="scorekeeper">Add as scorekeeper</button><button data-a="cl-add" data-v="viewer">Add as view only</button></div><p class="mut">Scorekeepers can score, save and edit games, rosters and opponents. View only can see everything but change nothing. Members sign in with that email (Create account if they're new) and tap Join.</p>`:'<p class="mut">Only the owner can add or remove members and change access.</p>'}
+    ${isOwner?`<div class="acts"><input id="clMember" type="email" placeholder="coach@school.org" autocapitalize="off" style="flex:1 1 100%"><button data-a="cl-add" data-v="scorekeeper">Add as scorekeeper</button><button data-a="cl-add" data-v="viewer">Add as view only</button></div><p class="mut">Co-owners can do everything the owner can except remove the owner or hand over ownership. Scorekeepers can score, save and edit games, rosters and opponents. View only can see everything but change nothing. Members sign in with that email (Create account if they're new) and tap Join.</p>`:'<p class="mut">Only the owner and co-owners can add or remove members and change access.</p>'}
     <div class="acts" style="margin-top:10px"><button data-a="cl-sync">Sync now</button><button data-a="cl-leave">Stop syncing this device</button><button data-a="cl-signout">Sign out</button></div></section>`;
 }
 window.addEventListener('online',()=>{if(S.cloud.config&&!CL.api)cloudStart();else schedulePush();showSaved();if(S.ui.tab==='data')render()});
@@ -661,9 +675,10 @@ window.addEventListener('offline',()=>{showSaved();if(S.ui.tab==='data')render()
 const ROUTE=(h=>{let m;if(h===''||h==='#')return{kind:'home'};if(/^#app$/.test(h))return null;if(/^#staff$/.test(h))return{kind:'staff'};if(/^#home$/.test(h))return{kind:'home'};if(/^#teams$/.test(h))return{kind:'teams'};if((m=h.match(/^#(pub|live)=([A-Za-z0-9]{10,40})$/)))return{kind:m[1],id:m[2]};return null})(location.hash);
 const PUB=ROUTE&&ROUTE.id||null;
 // ================= roles and the public team page =================
-const role=()=>!CL.user?'none':CL.owner===CL.user.uid?'owner':CL.viewers.includes(CL.user.email)?'viewer':'scorekeeper';
+const role=()=>!CL.user?'none':CL.owner===CL.user.uid?'owner':CL.admins.includes(CL.user.email)?'admin':CL.viewers.includes(CL.user.email)?'viewer':'scorekeeper';
+const isAdminRole=()=>['owner','admin'].includes(role());
 const canWrite=()=>role()!=='viewer';
-const ROLE_NAME={owner:'Owner',scorekeeper:'Scorekeeper',viewer:'View only'};
+const ROLE_NAME={owner:'Owner',admin:'Co-owner',scorekeeper:'Scorekeeper',viewer:'View only'};
 const randId=n=>{const a='ABCDEFGHJKLMNPQRSTUVWXYZabcdefghijkmnopqrstuvwxyz23456789',b=new Uint8Array(n);crypto.getRandomValues(b);return [...b].map(x=>a[x%a.length]).join('')};
 const pubUrl=id=>location.origin+location.pathname+'#pub='+id;
 function numLine(r){const s=c=>r.reduce((a,x)=>a+x[c],0);
@@ -787,14 +802,17 @@ async function staffMain(){
   PAPI.onAuth(async u=>{STAFF.user=u;STAFF.teams=null;staffRender();if(u&&u.verified)await staffCheck()});
 }
 async function staffCheck(){
-  try{STAFF.teams=await PAPI.myTeams(STAFF.user.email)}catch(e){STAFF.teams=[]}
+  try{STAFF.teams=await PAPI.myTeams(STAFF.user.email)}catch(e){STAFF.teams=null;
+    if(!navigator.onLine&&S.cloud.teamId)return staffGo(S.cloud.teamId);   // offline: Firebase still knows who is signed in
+    STAFF.teams=[]}
   if(STAFF.teams.length===1||STAFF.teams.some(t=>t.id===S.cloud.teamId))return staffGo((STAFF.teams.find(t=>t.id===S.cloud.teamId)||STAFF.teams[0]).id);
   if(!STAFF.teams.length)try{STAFF.dir=await PAPI.listCol(['directory'])}catch(e){STAFF.dir=[]}
   staffRender();
 }
 function staffGo(teamId){
   if(!S.cloud.config){S.cloud.config=BUILTIN_CFG;S.cloud.off=false}
-  if(S.cloud.teamId!==teamId){S.cloud.teamId=teamId;S.cloud.hashes={}}
+  S.cloud.authEmail=STAFF.user.email;
+  if(teamId&&S.cloud.teamId!==teamId){S.cloud.teamId=teamId;S.cloud.hashes={}}
   S.ui.tab='score';S.ui.welcomed=true;saveLocal();openApp();
 }
 function staffRender(){
@@ -808,15 +826,16 @@ function staffRender(){
   else if(!u.verified)body=`<p>We sent a verification link to <b>${esc(u.email)}</b>. Open it (check spam too), then tap <b>I've verified</b>.</p>
     <div class="acts"><button class="pri" data-s="verified">I've verified</button><button data-s="resend">Send the email again</button><button data-s="signout">Sign out</button></div>`;
   else if(STAFF.teams===null)body=`<p class="mut">Signed in as ${esc(u.email)}. Opening the scorebook…</p>`;
-  else if(STAFF.teams.length>1)body=`<p>Signed in as <b>${esc(u.email)}</b>. Which team?</p><div class="dirlist">${STAFF.teams.map(t=>`<button class="dirteam" data-s="go" data-v="${esc(t.id)}"><span class="dn"><b>${esc(t.name)}</b><span class="mut">${t.owner===u.uid?'Owner':(t.viewers||[]).includes(u.email)?'View only':'Scorekeeper'}</span></span></button>`).join('')}</div>
+  else if(STAFF.teams.length>1)body=`<p>Signed in as <b>${esc(u.email)}</b>. Which team?</p><div class="dirlist">${STAFF.teams.map(t=>`<button class="dirteam" data-s="go" data-v="${esc(t.id)}"><span class="dn"><b>${esc(t.name)}</b><span class="mut">${t.owner===u.uid?'Owner':(t.admins||[]).includes(u.email)?'Co-owner':(t.viewers||[]).includes(u.email)?'View only':'Scorekeeper'}</span></span></button>`).join('')}</div>
     <div class="acts" style="margin-top:10px"><button data-s="signout">Sign out</button></div>`;
   else{const req=S.cloud.requested||{},d=STAFF.dir||[];
     body=`<p class="flag" style="font-weight:600">This account (${esc(u.email)}) isn’t on a team’s staff list yet.</p>
     ${d.length?`<p>Ask the team owner for access. They approve it in the app:</p><div class="acts"><input id="stNote" placeholder="Your name and role, e.g. Assistant coach" style="flex:1 1 100%"></div>
       <ul class="pl">${d.map(t=>`<li class="mem"><span class="who"><span class="chip" style="background:${esc(isHex(t.color)?t.color:'#888')}"></span><b>${esc(t.name)}</b></span>${req[t.teamId]?`<span class="mut">Request sent (${req[t.teamId]==='viewer'?'view only':'scorekeeper'})</span>`:`<span class="memacts"><button data-s="request" data-v="${esc(t.teamId)}|viewer">Request view only</button><button data-s="request" data-v="${esc(t.teamId)}|scorekeeper">Request scorekeeper</button></span>`}</li>`).join('')}</ul>`:'<p>Ask the team owner to add your email.</p>'}
-    <div class="acts" style="margin-top:10px"><button data-s="recheck">Check again</button><button data-s="signout">Sign out</button><a class="btn" href="#home">Back to the homepage</a></div>`}
+    <div class="acts" style="margin-top:10px"><button data-s="recheck">Check again</button><button data-s="signout">Sign out</button><a class="btn" href="#home">Back to the homepage</a></div>
+    <h3>Starting a new team?</h3><p class="mut">Set up its scorebook, then create its team space under Data, Cloud sync. You become its owner.</p><div class="acts"><button data-s="newteam">Set up a new team</button></div>`}
   m.innerHTML=`<div class="stack">${nav}<section class="box staffbox"><h2>Staff sign-in <small>scorekeepers and coaches</small></h2>${body}</section>
-    <p class="mut" style="text-align:center">The public pages don\u2019t need an account. Setting up a new scorebook? <a href="#app">Open the scorebook without signing in</a>.</p></div>`;
+    <p class="mut" style="text-align:center">The public pages don\u2019t need an account.</p></div>`;
 }
 document.addEventListener('click',async e=>{
   if(!ROUTE||ROUTE.kind!=='staff')return;
@@ -832,6 +851,7 @@ document.addEventListener('click',async e=>{
     else if(a==='verified'){const u=await PAPI.reload();STAFF.user=u;if(!u||!u.verified){toast('Not verified yet. Open the link in the email first.',true);return}staffRender();await staffCheck()}
     else if(a==='signout'){await PAPI.signOut()}
     else if(a==='go')staffGo(v);
+    else if(a==='newteam'){S.cloud.teamId=null;S.cloud.hashes={};staffGo(null)}
     else if(a==='recheck'){STAFF.teams=null;staffRender();await staffCheck()}
     else if(a==='request'){const [tid,want]=v.split('|');await PAPI.set(['teams',tid,'requests',STAFF.user.uid],{email:STAFF.user.email,want,note:val('stNote').slice(0,200),at:Date.now()});
       S.cloud.requested=Object.assign({},S.cloud.requested,{[tid]:want});saveLocal();staffRender();toast('Request sent. When the owner approves it, tap Check again.')}
@@ -1674,7 +1694,11 @@ function resolveBuf(){clearTimeout(bufT);const n=buf;buf='';if(!n)return;const i
 
 // ================= start =================
 if(window.__scorebookAdapter)window.__sbEval=x=>eval(x); // test hook, only with the test database stand-in
-if(ROUTE)publicMain();else{render();welcome();cloudStart();}
+// The scorebook opens only after staff sign-in on this device. The sign-in is remembered here (S.cloud.authEmail),
+// so a signed-in iPad still opens with no internet in the gym. Team data itself is protected by the security rules.
+if(ROUTE)publicMain();
+else if(!S.cloud.authEmail&&!window.__scorebookTestNoWall){location.replace(location.pathname+'#staff');location.reload()}
+else{render();welcome();cloudStart();}
 window.addEventListener('hashchange',()=>{if(ROUTE||/^#(staff|home|teams|pub=|live=)/.test(location.hash))location.reload()});
 if('serviceWorker' in navigator&&location.protocol==='https:'){navigator.serviceWorker.register('sw.js').catch(()=>{})}
 }
