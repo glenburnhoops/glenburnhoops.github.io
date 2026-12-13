@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <title>Scorebook</title>
-<meta name="claude:search" content="An offline basketball scorebook app for iPad: one-tap stat buttons for both teams, on-court lineup, bench, substitutions and rotation, quarter-by-quarter box score, season stats and game log. Imports and exports Excel scorebook data. Charcoal scoreboard header with orange home and red opponent colours.">
+<meta name="claude:search" content="An offline basketball scorebook app for iPad: one-tap stat buttons for both teams, on-court lineup, bench, substitutions and rotation, quarter-by-quarter box score, season stats and game log. Imports and exports Excel scorebook data. Charcoal scoreboard header with orange home and red opponent colors.">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
@@ -17,7 +17,7 @@
 /* VOICE: a scorer's-table instrument: loud numbers, big targets, nothing decorative.
    IDEA: the arena scoreboard over the paper scorebook.
    PICTURE: the live scoring panel itself; the scoreboard strip carries the game state.
-   COLOUR and TYPE: charcoal board, each team's own jersey colours, white sheet; system UI type, tabular numbers.
+   COLOR and TYPE: charcoal board, each team's own jersey colors, white sheet; system UI type, tabular numbers.
    LAYOUT: board on top, tabs, then court + stat pad left and bench/subs right; stacks in portrait. */
 :root{color-scheme:light;--bg:#eef0f3;--card:#fff;--ink:#15171c;--mut:#5b626e;--line:#dde1e7;--in:#0b62c4;--inbg:#e6f0fd;--out:#c42b2b;--outbg:#fde9e9;--ok:#1f7a3a;--us:#d9480f;--opp:#a51d1d;--usInk:#fff;--oppInk:#fff;--usTintL:#fdeadf;--usTintD:#3a2213;--oppTintL:#f8e2e2;--oppTintD:#3a1515;--usTextL:#c2410c;--usTextD:#ff8a3d;--oppTextL:#a51d1d;--oppTextD:#ff6b6b;--usBright:#ff8a3d;--oppBright:#ff6b6b;--acc:var(--us);--accInk:var(--usInk);--accbg:var(--usTintL);--accText:var(--usTextL);--board:#15171c}
 @media (prefers-color-scheme:dark){:root:not([data-theme=light]){color-scheme:dark;--bg:#0d0f13;--card:#171a20;--ink:#eef0f4;--mut:#9aa1ad;--line:#2a2f38;--accbg:var(--usTintD);--accText:var(--usTextD);--in:#5aa9ff;--inbg:#13263d;--out:#ff6b6b;--outbg:#3b1717;--ok:#58c27d}}
@@ -556,7 +556,7 @@ function seasonStats(){
 const result=g=>g.tp>g.op?'W':g.tp<g.op?'L':'T';
 function record(){const r={W:0,L:0,T:0};for(const g of S.log)r[result(g)]++;return r.W+'-'+r.L+'-'+r.T}
 
-// ================= colours =================
+// ================= colors =================
 const SWATCH=[['#d9480f','Orange'],['#c8102e','Red'],['#7a1f2b','Maroon'],['#f2a900','Gold'],['#1f7a3a','Green'],['#0b3d2e','Forest'],['#0b62c4','Royal'],['#13294b','Navy'],['#0e7c86','Teal'],['#5b2a86','Purple'],['#4a4f57','Gray'],['#111111','Black']];
 const hex2rgb=h=>{h=String(h).replace('#','');if(h.length===3)h=h.split('').map(c=>c+c).join('');const n=parseInt(h,16)||0;return[n>>16&255,n>>8&255,n&255]};
 const rgb2hex=a=>'#'+a.map(v=>Math.round(Math.max(0,Math.min(255,v))).toString(16).padStart(2,'0')).join('');
@@ -581,14 +581,14 @@ function applyColors(){
 }
 function swatches(which,cur){
   return `<div class="sw">${SWATCH.map(([h,n])=>`<button style="background:${h}" class="${cur.toLowerCase()===h?'on':''}" data-a="color" data-k="${which}" data-v="${h}" aria-label="${n}" title="${n}"></button>`).join('')}
-    <input type="color" value="${esc(cur)}" data-c="color-${which}" aria-label="Custom colour"></div>`;
+    <input type="color" value="${esc(cur)}" data-c="color-${which}" aria-label="Custom color"></div>`;
 }
 function setColor(which,v){
   if(!isHex(v))return;
   if(which==='game')G().oppColor=v;else if(which==='oppnum')G().oppNum=v;else if(which==='usnum')S.settings.colors.usNum=v;else S.settings.colors[which]=v;
-  if(which==='usnum'||which==='oppnum'){const bg=which==='usnum'?S.settings.colors.us:oppColor();if(contrast(v,bg)<3)toast('That number colour is hard to read on the jersey colour.',true);save();render();return}
+  if(which==='usnum'||which==='oppnum'){const bg=which==='usnum'?S.settings.colors.us:oppColor();if(contrast(v,bg)<3)toast('That number color is hard to read on the jersey color.',true);save();render();return}
   const a=S.settings.colors.us,b=oppColor();
-  if(contrast(a,b)<1.5)toast('The two team colours look alike. Pick something more different so you can tell the screens apart.',true);
+  if(contrast(a,b)<1.5)toast('The two team colors look alike. Pick something more different so you can tell the screens apart.',true);
   save();render();
 }
 
@@ -617,7 +617,7 @@ function welcome(){
   modal(`<h3>Welcome to Scorebook</h3><p>Set up your team. You can change any of this later on the Game Setup tab.</p>
     <div class="form"><label>Team name<input id="wn" maxlength="30" placeholder="e.g. Glenburn" autofocus></label>
     <label>Short name for the scoreboard (optional)<input id="ws" maxlength="12" placeholder="e.g. GLEN"></label></div>
-    <h3>Jersey colour</h3><div class="sw">${SWATCH.map(([h,n])=>`<button style="background:${h}" data-a="wsw" data-v="${h}" aria-label="${n}" title="${n}"></button>`).join('')}<input type="color" id="wc" value="#d9480f" aria-label="Custom colour"></div>
+    <h3>Jersey color</h3><div class="sw">${SWATCH.map(([h,n])=>`<button style="background:${h}" data-a="wsw" data-v="${h}" aria-label="${n}" title="${n}"></button>`).join('')}<input type="color" id="wc" value="#d9480f" aria-label="Custom color"></div>
     <p class="mut">Already keep stats in the Excel scorebook? Skip this and use Data, then Import Excel scorebook.</p>
     <div class="acts"><button data-m="skip">Skip</button><button class="pri" data-m="ok">Start</button></div>`,v=>{
       const n=($('#wn')||{}).value||'',sh=($('#ws')||{}).value||'',c=($('#wc')||{}).value;closeModal();
@@ -703,7 +703,7 @@ function vGame(){
   const edRows=sortPl(t.players).map(p=>{const r=st(p.id,k)[ep];const chk=r[K.M2]>r[K.A2]||r[K.M3]>r[K.A3]||r[K.FTM]>r[K.FTA];
     return `<tr><td class="l b">${esc(p.num)}</td><td class="l">${esc(p.name)}</td>${cols.map(([h,c])=>c===K.PTS?`<td class="b">${ptsRow(r)}</td>`:`<td><button data-a="ed" data-k="${k}" data-v="${p.id}" data-c="${c}">${c===K.IN?(r[c]?'✓':'–'):r[c]}</button></td>`).join('')}<td class="flag">${chk?'Makes &gt; Att':''}</td></tr>`}).join('');
   const c=S.settings.colors;
-  const numCtl=(which,cur)=>`<div class="sw" style="margin:0"><button data-a="numauto" data-k="${which}" class="${cur?'':'on'}" style="width:auto;border-radius:10px;padding:0 12px;min-height:44px">Auto</button><input type="color" value="${esc(cur||'#ffffff')}" data-c="color-${which}" aria-label="Number colour"></div>`;
+  const numCtl=(which,cur)=>`<div class="sw" style="margin:0"><button data-a="numauto" data-k="${which}" class="${cur?'':'on'}" style="width:auto;border-radius:10px;padding:0 12px;min-height:44px">Auto</button><input type="color" value="${esc(cur||'#ffffff')}" data-c="color-${which}" aria-label="Number color"></div>`;
   const preview=k=>`<span class="mj" style="width:64px;height:69px;color:${k?'var(--oppInk)':'var(--usInk)'}"><svg viewBox="0 0 100 108" aria-hidden="true"><path class="body" d="${JPATH}" style="fill:${k?'var(--opp)':'var(--us)'};stroke:${k?'var(--oppTextL)':'var(--usTextL)'}"/><path class="trim" d="${JTRIM}"/></svg><b style="font-size:24px;top:36%">${esc((T(k).players[0]||{num:'00'}).num)}</b></span>`;
   const info=`<section class="box"><h2>Game info</h2><div class="ginfo"><div><div class="form">
      <label>Date<input type="date" value="${esc(g.date)}" data-c="gdate"></label>
@@ -720,17 +720,17 @@ function vGame(){
   const usCard=`<section class="box"><h2><span style="display:flex;align-items:center;gap:12px">${preview(0)} ${tagHA(0)} ${esc(teamName(0))}</span><small>your team · ${T(0).players.length} of 15 players</small></h2>
      <div class="form"><label>Team name<input value="${esc(s.team)}" data-c="steam" maxlength="30" placeholder="Your team name"></label>
      <label>Scoreboard name (optional)<input value="${esc(s.short||'')}" data-c="sshort" maxlength="12" placeholder="Short name"></label></div>
-     <h3>Jersey colour</h3>${swatches('us',c.us)}
-     <h3>Number colour</h3>${numCtl('usnum',isHex(c.usNum)?c.usNum:'')}
+     <h3>Jersey color</h3>${swatches('us',c.us)}
+     <h3>Number color</h3>${numCtl('usnum',isHex(c.usNum)?c.usNum:'')}
      <h3>Roster</h3>${roster(0)}<p class="mut">Adding a player also adds them to the season roster. Renaming updates past games too.</p></section>`;
   const oppCard=`<section class="box"><h2><span style="display:flex;align-items:center;gap:12px">${preview(1)} ${tagHA(1)} ${esc(teamName(1))}</span><small>opponent · ${T(1).players.length} of 15 players</small></h2>
      <div class="acts" style="margin-bottom:8px"><select data-c="loadopp" aria-label="Saved opponents"><option value="">${S.opps.length?'Load a saved opponent…':'No saved opponents yet'}</option>${S.opps.map(o=>`<option value="${esc(o.name)}">${esc(o.name)} (${o.players.length})</option>`).join('')}</select>
      <button data-a="saveopp">Save to opponents list</button></div>
      <div class="form"><label>Opponent name<input value="${esc(g.opp)}" data-c="gopp" maxlength="30" placeholder="Opponent name"></label>
      <label>Scoreboard name (optional)<input value="${esc(g.oppShort||'')}" data-c="goshort" maxlength="12" placeholder="Short name"></label></div>
-     <h3>Jersey colour ${isHex(g.oppColor)?'<button data-a="colgame" style="min-height:36px;font-size:13px;margin-left:8px">Use default</button>':''}</h3>${swatches('game',oppColor())}
-     <h3>Number colour</h3>${numCtl('oppnum',isHex(g.oppNum)?g.oppNum:'')}
-     <h3>Roster</h3>${roster(1)}<p class="mut">Saved opponents keep their name, colours and roster, ready for the next time you play them.</p></section>`;
+     <h3>Jersey color ${isHex(g.oppColor)?'<button data-a="colgame" style="min-height:36px;font-size:13px;margin-left:8px">Use default</button>':''}</h3>${swatches('game',oppColor())}
+     <h3>Number color</h3>${numCtl('oppnum',isHex(g.oppNum)?g.oppNum:'')}
+     <h3>Roster</h3>${roster(1)}<p class="mut">Saved opponents keep their name, colors and roster, ready for the next time you play them.</p></section>`;
   const away=g.ha==='Away';
   return `<div class="stack">${info}<div class="grid2">${away?oppCard+usCard:usCard+oppCard}</div></div>`;
 }
@@ -824,9 +824,9 @@ function vData(){
      <p class="mut">Last backup: ${S.lastBackup?esc(new Date(S.lastBackup).toLocaleString()):'never'}. Save one after every game and keep it in iCloud Drive or OneDrive.</p></section>
    <section class="box"><h2>Appearance</h2>
      <div class="seg">${[['auto','Automatic'],['light','Light'],['dark','Dark']].map(([v,l])=>`<button class="${S.settings.colors.theme===v?'on':''}" data-a="theme" data-v="${v}">${l}</button>`).join('')}</div>
-     <p class="mut">Automatic follows the device's light or dark setting. Team names and colours are on the Game Setup tab.</p>
+     <p class="mut">Automatic follows the device's light or dark setting. Team names and colors are on the Game Setup tab.</p>
      <h3><span class="chip" style="background:${esc(S.settings.colors.opp)}"></span>New opponents start in</h3>${swatches('opp',S.settings.colors.opp)}
-     <div class="acts" style="margin-top:10px"><button data-a="colreset">Back to the original colours</button></div>
+     <div class="acts" style="margin-top:10px"><button data-a="colreset">Back to the original colors</button></div>
      <h3>Saved opponents</h3>${S.opps.length?`<ul class="pl">${S.opps.map((o,i)=>`<li><span><span class="chip" style="background:${esc(o.color)}"></span>${esc(o.name)} <span class="mut">${o.players.length} players</span></span><button data-a="delopp" data-v="${i}" style="min-height:40px">Delete</button></li>`).join('')}</ul>`:'<p class="mut">None yet. Opponents are saved when you save a game, or with Save to opponents list on the Game Setup tab.</p>'}</section>
    <section class="box"><h2>This device</h2>
 ul class="mut">
@@ -1024,7 +1024,7 @@ document.addEventListener('click',e=>{
     case 'saveopp':saveOpp();break;
     case 'delopp':(async()=>{const o=S.opps[+v];if(o&&await ask('Delete saved opponent','Remove '+esc(o.name)+' from your opponents list?','Delete','Cancel',true)){S.opps.splice(+v,1);save();render()}})();break;
     case 'wsw':{const w=$('#wc');if(w)w.value=v;for(const x of document.querySelectorAll('#dlg .sw button'))x.classList.toggle('on',x===el);}break;
-    case 'colreset':S.settings.colors={us:'#d9480f',opp:'#a51d1d',usNum:'',theme:S.settings.colors.theme};delete G().oppColor;delete G().oppNum;save();render();toast('Original colours restored.');break;
+    case 'colreset':S.settings.colors={us:'#d9480f',opp:'#a51d1d',usNum:'',theme:S.settings.colors.theme};delete G().oppColor;delete G().oppNum;save();render();toast('Original colors restored.');break;
     case 'savegame':saveGame();break;
     case 'cleargame':clearGame();break;
     case 'delgame':(async()=>{if(await ask('Delete game','Delete Game '+v+' from the season record? (Excel is not changed.)','Delete','Cancel',true)){S.log=S.log.filter(g=>g.game!==+v);save();render();toast('Game '+v+' deleted.')}})();break;
