@@ -202,6 +202,28 @@ td.b{font-weight:800}
 .chip{display:inline-block;width:18px;height:18px;border-radius:50%;vertical-align:-3px;margin-right:6px;border:1px solid var(--line)}
 .flag{color:var(--out);font-weight:700}
 .okc{color:var(--ok);font-weight:700}
+.public #board,.public #tabs{display:none}
+.public main{max-width:1100px}
+.pubScore{display:grid;grid-template-columns:1fr auto 1fr;gap:10px;align-items:center;margin:4px 0 10px}
+.pubScore .ps{display:flex;flex-direction:column;align-items:center;gap:2px;border-radius:14px;padding:10px;color:#fff}
+.pubScore .us{background:var(--us)}.pubScore .them{background:var(--opp)}
+.pubScore .ps .mut{color:inherit;opacity:.9}
+.pubScore .nm{font-weight:700;font-size:16px;text-align:center}.pubScore .ps b{font-size:46px;line-height:1;font-variant-numeric:tabular-nums}
+.pubScore .pp{display:flex;flex-direction:column;align-items:center;gap:4px}.pubScore .pp b{font-size:22px}
+.livedot{display:inline-block;width:10px;height:10px;border-radius:50%;background:#e03131;margin-right:6px;animation:blink 1.4s infinite}
+@keyframes blink{50%{opacity:.25}}
+.ondot{display:inline-block;width:8px;height:8px;border-radius:50%;background:var(--ok);margin-right:5px;vertical-align:1px}
+tr.fwarn td{background:var(--warnbg)}tr.fout td{opacity:.6}
+a.btn{display:inline-flex;align-items:center;justify-content:center;min-height:44px;padding:0 16px;border:1px solid var(--line);border-radius:12px;color:inherit;text-decoration:none;font-weight:600;background:var(--card)}
+.pl li.mem{flex-wrap:wrap;gap:6px 10px}.pl li.mem .who{flex:1 1 100%;min-width:0;overflow-wrap:anywhere}
+.memacts{display:flex;gap:6px;align-items:center;flex-wrap:nowrap}.memacts button,.memacts .seg{flex:none}.memacts button{min-height:40px;padding:0 12px;white-space:nowrap;font-size:14px}.memacts .seg{flex-wrap:nowrap}
+.reqbadge{display:inline-block;min-width:20px;padding:0 6px;border-radius:10px;background:#e03131;color:#fff;font-size:12px;font-weight:800;line-height:20px;text-align:center;vertical-align:1px}
+.pubnav{display:flex;gap:16px;font-weight:600}.pubnav a{color:inherit}
+.dirlist{display:grid;gap:8px;grid-template-columns:repeat(auto-fill,minmax(260px,1fr))}
+.dirteam{display:flex;align-items:center;gap:10px;padding:14px;border:1px solid var(--line);border-left:6px solid var(--tc);border-radius:14px;color:inherit;text-decoration:none;background:var(--card);min-height:64px}
+.dirteam .dn{display:flex;flex-direction:column;flex:1;min-width:0}.dirteam .dn b{font-size:17px}
+.livebadge{display:inline-flex;align-items:center;gap:2px;font-weight:800;font-size:13px;color:#e03131}
+a.btn.pri{background:var(--ink);color:var(--card);border-color:var(--ink)}
 .viewbar{display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap;background:var(--warnbg);border:1px solid var(--warnline);border-radius:12px;padding:8px 12px;margin-bottom:10px;font-size:15px}
 .viewbar button{min-height:40px}
 body.viewing #main button:not(.viewbar button):not(.seg button):not([data-a=viewgame]){opacity:.4}
@@ -327,7 +349,7 @@ let VIEW=null;const EMPTY_G=freshGame();
 // changes are compared with what was last synced (by fingerprint) and only the differences are sent.
 const FB='https://www.gstatic.com/firebasejs/13.4.0/';
 const DEVICE=(()=>{try{let d=localStorage.getItem('scorebook-device');if(!d){d=Math.random().toString(36).slice(2,10);localStorage.setItem('scorebook-device',d)}return d}catch(e){return 'dev'+Math.random().toString(36).slice(2,6)}})();
-const CL={pend:{},retryT:null,api:null,state:'off',err:'',user:null,teams:null,unsub:[],team:null,members:[],owner:null,first:{},cloudGames:{},cloudOpps:{},pushT:null,liveT:null,liveHash:'',inflight:0,lastSync:null,watchUnsub:null};
+const CL={reqs:[],reqMap:{},reqFirst:true,dir:null,listed:false,viewers:[],pubId:null,pubLiveT:null,pubLiveHash:'',pend:{},retryT:null,api:null,state:'off',err:'',user:null,teams:null,unsub:[],team:null,members:[],owner:null,first:{},cloudGames:{},cloudOpps:{},pushT:null,liveT:null,liveHash:'',inflight:0,lastSync:null,watchUnsub:null};
 const hsh=s=>{let h=5381;for(let i=0;i<s.length;i++)h=((h<<5)+h+s.charCodeAt(i))|0;return (h>>>0).toString(36)+'.'+s.length};
 const oppKey=name=>String(name).toLowerCase().replace(/[^a-z0-9]+/g,'-').replace(/^-+|-+$/g,'')||'opponent';
 const newGameId=()=>'g'+Date.now().toString(36)+Math.random().toString(36).slice(2,6);
@@ -358,6 +380,7 @@ async function firebaseAdapter(cfg){
     reset:e=>Au.sendPasswordResetEmail(auth,e),
     signOut:()=>Au.signOut(auth),
     myTeams:async email=>(await F.getDocs(F.query(col(['teams']),F.where('members','array-contains',email)))).docs.map(d=>({id:d.id,...d.data()})),
+    listCol:async p=>(await F.getDocs(col(p))).docs.map(d=>Object.assign({id:d.id},d.data())),
     newId:()=>F.doc(col(['teams'])).id,
     set:(p,data,merge)=>F.setDoc(ref(p),data,merge?{merge:true}:undefined),
     del:p=>F.deleteDoc(ref(p)),
@@ -391,23 +414,35 @@ async function cloudStart(){
     if(!u.verified)return setStatus('verify');
     if(S.cloud.teamId)cloudConnect();else{setStatus('noteam');loadTeams()}});
 }
-async function loadTeams(){try{CL.teams=await CL.api.myTeams(CL.user.email)}catch(e){CL.teams=[];CL.err=e.message}if(S.ui.tab==='data')render()}
-function cloudStop(){for(const u of CL.unsub)try{u()}catch(e){}CL.unsub=[];stopWatch()}
+async function loadTeams(){try{CL.teams=await CL.api.myTeams(CL.user.email)}catch(e){CL.teams=[];CL.err=e.message}
+  try{CL.dir=await CL.api.listCol(['directory'])}catch(e){CL.dir=[]}if(S.ui.tab==='data')render()}
+function cloudStop(){CL.reqs=[];CL.reqMap={};try{reqBadge()}catch(e){}for(const u of CL.unsub)try{u()}catch(e){}CL.unsub=[];stopWatch()}
 function cloudConnect(){
   cloudStop();CL.pend={};CL.first={team:true,opps:true,games:true};CL.cloudGames={};CL.cloudOpps={};setStatus('connecting');
   const tp=teamPath(),fail=e=>setStatus('error',e&&e.code==='permission-denied'?'This account is not a member of that team space. Ask its owner to add '+(CL.user&&CL.user.email)+'.':String(e&&e.message||e));
   CL.unsub.push(CL.api.watchDoc(tp,d=>onTeamDoc(d),fail));
   CL.unsub.push(CL.api.watchCol([...tp,'opponents'],ch=>onOpps(ch),fail));
   CL.unsub.push(CL.api.watchCol([...tp,'games'],ch=>onGames(ch),fail));
+  CL.reqMap={};CL.reqs=[];CL.reqFirst=true;
+  CL.unsub.push(CL.api.watchCol([...tp,'requests'],ch=>onReqs(ch),()=>{}));   // only the owner may read requests; others get a quiet refusal
 }
+function onReqs(ch){
+  const added=[];
+  for(const c of ch){if(c.type==='removed')delete CL.reqMap[c.id];else{if(c.type==='added'&&!CL.reqFirst)added.push(c.data.email);CL.reqMap[c.id]=Object.assign({id:c.id},c.data)}}
+  CL.reqs=Object.values(CL.reqMap).sort((a,b)=>a.at-b.at);
+  if(CL.reqFirst&&CL.reqs.length)toast(CL.reqs.length+' access request'+(CL.reqs.length>1?'s':'')+' waiting: Data tab, Cloud sync.');
+  else if(added.length)toast('Access request from '+added.join(', ')+': Data tab, Cloud sync.');
+  CL.reqFirst=false;reqBadge();if(S.ui.tab==='data')softRender();
+}
+function reqBadge(){const b=$('#tabs [data-v=data]');if(!b)return;const n=role()==='owner'?CL.reqs.length:0;b.innerHTML='Data'+(n?` <span class="reqbadge">${n}</span>`:'')}
 function onTeamDoc(d){
   const h=S.cloud.hashes;
   if(!d){if(CL.first.team){CL.first.team=false;return setStatus('error','That team space no longer exists. Leave it and create or join another.')}return}
-  CL.members=d.members||[];CL.owner=d.owner;CL.team=d.name;
+  CL.members=d.members||[];CL.owner=d.owner;CL.team=d.name;CL.viewers=d.viewers||[];CL.pubId=d.pubId||null;CL.listed=!!d.listed;
   const remote=hsh((d.name||'')+'|'+d.json),local=hsh(S.settings.team+'|'+teamBody());
   if(CL.first.team){CL.first.team=false;
-    if(h.team===undefined||h.team===local){applyTeamBody(d.name,d.json);h.team=hsh(S.settings.team+'|'+teamBody())}
-  }else if(d.by!==DEVICE&&remote!==local){applyTeamBody(d.name,d.json);h.team=hsh(S.settings.team+'|'+teamBody())}
+    if(h.team===undefined||h.team===local||!canWrite()){applyTeamBody(d.name,d.json);h.team=hsh(S.settings.team+'|'+teamBody())}
+  }else if((d.by!==DEVICE||!canWrite())&&remote!==local){applyTeamBody(d.name,d.json);h.team=hsh(S.settings.team+'|'+teamBody())}
   if(CL.state!=='connected')setStatus('connected');
   saveLocal();softRender();schedulePush();
 }
@@ -420,7 +455,7 @@ function onOpps(changes){
     const i=S.opps.findIndex(o=>oppKey(o.name)===key),hv=hsh(c.data.json);
     if(i<0){if(CL.first.opps&&h['o:'+key]!==undefined)continue;S.opps.push(rec);h['o:'+key]=hv}
     else{const lv=hsh(JSON.stringify(S.opps[i]));if(lv===hv){h['o:'+key]=hv;continue}
-      if(CL.first.opps?h['o:'+key]===lv:c.data.by!==DEVICE){S.opps[i]=rec;h['o:'+key]=hv}}
+      if(!canWrite()||(CL.first.opps?h['o:'+key]===lv:c.data.by!==DEVICE)){S.opps[i]=rec;h['o:'+key]=hv}}
   }
   if(CL.first.opps){CL.first.opps=false;
     for(const k of Object.keys(h))if(k.startsWith('o:')&&!CL.cloudOpps[k.slice(2)]){const key=k.slice(2);S.opps=S.opps.filter(o=>oppKey(o.name)!==key);delete h[k]}}
@@ -437,16 +472,16 @@ function onGames(changes){
     const hv=hsh(c.data.json);
     if(i<0){if(CL.first.games&&h['g:'+id]!==undefined)continue;S.log.push(rec);h['g:'+id]=hv;continue}
     const lv=hsh(JSON.stringify(gameBody(S.log[i])));if(lv===hv){h['g:'+id]=hv;continue}
-    if(CL.first.games?(h['g:'+id]===lv||!S.log[i].box&&rec.box):c.data.by!==DEVICE){S.log[i]=rec;h['g:'+id]=hv}
+    if(!canWrite()||(CL.first.games?(h['g:'+id]===lv||!S.log[i].box&&rec.box):c.data.by!==DEVICE)){S.log[i]=rec;h['g:'+id]=hv}
   }
   if(CL.first.games){CL.first.games=false;
     for(const k of Object.keys(h))if(k.startsWith('g:')&&!CL.cloudGames[k.slice(2)]){const id=k.slice(2);S.log=S.log.filter(x=>x.id!==id);delete h[k]}}
   S.log.sort((a,b)=>a.game-b.game);saveLocal();softRender();schedulePush();
 }
 function gameBody(x){const b={...x};delete b.id;return b}
-function schedulePush(){if(!cloudOn())return;clearTimeout(CL.pushT);CL.pushT=setTimeout(pushChanges,900);scheduleLive()}
+function schedulePush(){if(!cloudOn())return;clearTimeout(CL.pushT);CL.pushT=setTimeout(pushChanges,900);scheduleLive();schedulePubLive()}
 async function pushChanges(){
-  if(!cloudOn()||CL.first.team||CL.first.opps||CL.first.games)return;
+  if(!cloudOn()||CL.first.team||CL.first.opps||CL.first.games||!canWrite())return;
   const h=S.cloud.hashes,tp=teamPath(),now=Date.now(),jobs=[],P=CL.pend;
   // A key's fingerprint is recorded only after Firebase confirms the write, so nothing is marked synced
   // while it is still waiting in the queue (for example offline, if the app is closed before it reconnects).
@@ -462,6 +497,11 @@ async function pushChanges(){
     const json=JSON.stringify(gameBody(x));seenG.add(x.id);
     put('g:'+x.id,hsh(json),()=>CL.api.set([...tp,'games',x.id],{date:x.date,opp:x.opp,game:x.game,json,updatedAt:now,by:DEVICE}))}
   for(const k of Object.keys(h))if(k.startsWith('g:')&&!seenG.has(k.slice(2)))put(k,null,()=>CL.api.del([...tp,'games',k.slice(2)]));
+  if(CL.pubId){const pid=CL.pubId,json=pubSeasonJson();for(const k of Object.keys(h))if(k.startsWith('pub:')&&k!=='pub:'+pid)delete h[k];
+    put('pub:'+pid,hsh(json),()=>CL.api.set(['public',pid],{teamId:S.cloud.teamId,json,updatedAt:now}));
+    if(CL.listed){const e=dirEntry(),ej=JSON.stringify(e);for(const k of Object.keys(h))if(k.startsWith('dir:')&&k!=='dir:'+pid)delete h[k];
+      put('dir:'+pid,hsh(ej),()=>CL.api.set(['directory',pid],Object.assign({teamId:S.cloud.teamId,updatedAt:now},e)))}
+    else for(const k of Object.keys(h))if(k.startsWith('dir:'))delete h[k]}
   if(!jobs.length)return;
   CL.inflight+=jobs.length;showSaved();
   const res=await Promise.allSettled(jobs);CL.inflight-=jobs.length;saveLocal();
@@ -471,7 +511,7 @@ async function pushChanges(){
 }
 function liveBody(){const g=clone(S.g);for(const t of g.t)delete t.undo;return JSON.stringify({g,team:S.settings.team,teamShort:S.settings.short||''})}
 function scheduleLive(){
-  if(!cloudOn()||!S.cloud.live||VIEW||!T(0).players.length)return;
+  if(!cloudOn()||!S.cloud.live||VIEW||!canWrite()||!T(0).players.length)return;
   if(CL.liveT)return;CL.liveT=setTimeout(async()=>{CL.liveT=null;const json=liveBody(),hv=hsh(json);if(hv===CL.liveHash)return;CL.liveHash=hv;
     try{await CL.api.set([...teamPath(),'live','current'],{json,updatedAt:Date.now(),by:DEVICE})}catch(e){CL.liveHash=''}},2000);
 }
@@ -520,14 +560,35 @@ async function cloudAction1(a,v){
     if(a==='cl-leave'){if(!await ask('Leave on this device','Stop syncing this device with the team space? Nothing is deleted, here or online.','Stop syncing'))return;
       cloudStop();S.cloud.teamId=null;S.cloud.hashes={};saveLocal();setStatus('noteam');loadTeams();return}
     if(a==='cl-add'){const e=val('clMember').toLowerCase();if(!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(e))return toast('Type a full email address.',true);
-      if(CL.members.includes(e))return toast(e+' is already a member.',true);await api.set(teamPath(),{members:[...CL.members,e],updatedAt:Date.now(),by:DEVICE},true);toast(e+' added. They can now sign in and join.');return}
+      if(CL.members.includes(e))return toast(e+' is already a member.',true);
+      const vw=v==='viewer'?[...CL.viewers.filter(x=>x!==e),e]:CL.viewers.filter(x=>x!==e);
+      await api.set(teamPath(),{members:[...CL.members,e],viewers:vw,updatedAt:Date.now(),by:DEVICE},true);toast(e+' added as '+(v==='viewer'?'view only':'a scorekeeper')+'. They can now sign in and join.');return}
+    if(a==='cl-role'){const [e,r]=v.split('|');const vw=r==='viewer'?[...CL.viewers.filter(x=>x!==e),e]:CL.viewers.filter(x=>x!==e);
+      await api.set(teamPath(),{viewers:vw,updatedAt:Date.now(),by:DEVICE},true);toast(e+' is now '+(r==='viewer'?'view only':'a scorekeeper')+'.');return}
+    if(a==='cl-pub-on'){if(!await ask('Public team page','Make a public page anyone with the link can open, no account needed? It shows the record, season stats, every game\'s box score and the live game (while live sharing is on), with players by <b>jersey number only</b>. You can turn it off or replace the link any time.','Make the page'))return;
+      await api.set(teamPath(),{pubId:randId(24),updatedAt:Date.now(),by:DEVICE},true);toast('Public page on. Copy the link below.');return}
+    if(a==='cl-pub-new'){if(!await ask('New public link','Replace the link? The current link stops working right away; share the new one.','New link'))return;
+      const old=CL.pubId;await api.set(teamPath(),{pubId:randId(24),updatedAt:Date.now(),by:DEVICE},true);await pubDelete(old);toast('New link made. The old one no longer works.');return}
+    if(a==='cl-pub-off'){if(!await ask('Turn off the public page','Turn off the public page? The link stops working right away. Nothing in the team space is deleted.','Turn off','Cancel',true))return;
+      const old=CL.pubId;await api.set(teamPath(),{pubId:null,updatedAt:Date.now(),by:DEVICE},true);await pubDelete(old);toast('Public page turned off.');return}
+    if(a==='cl-list'){await api.set(teamPath(),{listed:!CL.listed,updatedAt:Date.now(),by:DEVICE},true);if(CL.listed&&CL.pubId)try{await api.del(['directory',CL.pubId])}catch(e){}
+      toast(CL.listed?'Removed from the list of teams. The team page link still works.':'Listed on the teams page.');return}
+    if(a==='cl-request'){const [tid,want]=v.split('|');const note=val('reqNote').slice(0,200);
+      await api.set(['teams',tid,'requests',CL.user.uid],{email:CL.user.email,want,note,at:Date.now()});
+      S.cloud.requested=Object.assign({},S.cloud.requested,{[tid]:want});saveLocal();render();toast('Request sent. You\'ll get access when the owner approves it; then tap Look again.');return}
+    if(a==='cl-approve'){const [uid,r]=v.split('|'),q=CL.reqMap[uid];if(!q)return;const e=String(q.email).toLowerCase();
+      const vw=r==='viewer'?[...CL.viewers.filter(x=>x!==e),e]:CL.viewers.filter(x=>x!==e);
+      await api.set(teamPath(),{members:CL.members.includes(e)?CL.members:[...CL.members,e],viewers:vw,updatedAt:Date.now(),by:DEVICE},true);
+      await api.del([...teamPath(),'requests',uid]);toast(e+' approved as '+(r==='viewer'?'view only':'a scorekeeper')+'.');return}
+    if(a==='cl-decline'){if(!await ask('Decline request','Decline '+esc((CL.reqMap[v]||{}).email||'this request')+'?','Decline','Cancel',true))return;await api.del([...teamPath(),'requests',v]);return}
+    if(a==='cl-pub-copy'){const url=pubUrl(CL.pubId);try{await navigator.clipboard.writeText(url);toast('Link copied.')}catch(e){const i=$('#clPubUrl');if(i){i.focus();i.select()}toast('Select the link and copy it.')}return}
     if(a==='cl-remove'){if(v===CL.user.email)return toast('You can\'t remove yourself; you own this team space.',true);
       if(!await ask('Remove member','Remove '+esc(v)+' from the team space? They keep what is already on their devices but can no longer sync.','Remove','Cancel',true))return;
-      await api.set(teamPath(),{members:CL.members.filter(m=>m!==v),updatedAt:Date.now(),by:DEVICE},true);return}
+      await api.set(teamPath(),{members:CL.members.filter(m=>m!==v),viewers:CL.viewers.filter(m=>m!==v),updatedAt:Date.now(),by:DEVICE},true);return}
     if(a==='cl-sync'){cloudConnect();toast('Syncing…');return}
     if(a==='cl-look'){CL.teams=null;render();loadTeams();return}
     if(a==='cl-watch'){startWatch();return}
-    if(a==='cl-live'){S.cloud.live=!S.cloud.live;saveLocal();if(S.cloud.live){CL.liveHash='';scheduleLive()}render();return}
+    if(a==='cl-live'){S.cloud.live=!S.cloud.live;saveLocal();if(S.cloud.live){CL.liveHash='';CL.pubLiveHash='';scheduleLive();schedulePubLive()}schedulePush();render();return}
   }catch(e){toast(friendlyErr(e),true)}
 }
 function friendlyErr(e){const c=e&&e.code||'';return({'auth/invalid-credential':'Email or password is wrong.','auth/wrong-password':'Email or password is wrong.','auth/user-not-found':'No account with that email. Tap Create account.','auth/email-already-in-use':'That email already has an account. Tap Sign in.','auth/invalid-email':'That email address doesn\'t look right.','auth/weak-password':'Use a stronger password (at least 8 characters).','auth/network-request-failed':'No internet connection. Try again when online.','auth/too-many-requests':'Too many tries. Wait a few minutes and try again.','permission-denied':'This account isn\'t allowed to do that.','auth/unauthorized-domain':'Add this site\'s address to Firebase: Authentication, Settings, Authorized domains.'})[c]||String(e&&e.message||e)}
@@ -551,21 +612,141 @@ function cloudBox(){
     <div class="acts"><button class="pri" data-a="cl-verified">I've verified</button><button data-a="cl-resend">Send the email again</button><button data-a="cl-signout">Sign out</button></div></section>`;
   if(st==='noteam'){const list=CL.teams;return `<section class="box">${head}<p>Signed in as <b>${esc(u.email)}</b>.</p>
     <h3>Team spaces you belong to</h3>${list===null?'<p class="mut">Looking…</p>':list.length?`<ul class="pl">${list.map(t=>`<li><span><b>${esc(t.name)}</b></span><button class="pri" data-a="cl-join" data-v="${esc(t.id+'|'+t.name)}">Join</button></li>`).join('')}</ul>`:'<p class="mut">None yet. If a coach set one up, ask them to add your email, then tap Look again.</p>'}
+    ${(()=>{const mine=new Set((list||[]).map(t=>t.id)),req=S.cloud.requested||{},d=(CL.dir||[]).filter(t=>!mine.has(t.teamId));if(!d.length)return '';
+      return `<h3>Ask to join a team</h3><p class="mut">The owner approves each request in the app. Tell them who you are:</p><div class="acts"><input id="reqNote" placeholder="Your name and role, e.g. Assistant coach" style="flex:1 1 100%"></div>
+      <ul class="pl">${d.map(t=>`<li class="mem"><span class="who"><span class="chip" style="background:${esc(isHex(t.color)?t.color:'#888')}"></span><b>${esc(t.name)}</b></span>${req[t.teamId]?`<span class="mut">Request sent (${req[t.teamId]==='viewer'?'view only':'scorekeeper'})</span>`:`<span class="memacts"><button data-a="cl-request" data-v="${esc(t.teamId)}|viewer">Request view only</button><button data-a="cl-request" data-v="${esc(t.teamId)}|scorekeeper">Request scorekeeper</button></span>`}</li>`).join('')}</ul>`})()}
     <div class="acts"><button data-a="cl-look">Look again</button><button class="pri" data-a="cl-create-team">Create a team space from this device</button><button data-a="cl-signout">Sign out</button></div>
     <p class="mut">Creating one uploads this device's season, rosters, opponents and settings for ${esc(teamName(0))}. You become its owner and can invite others.</p></section>`}
-  const isOwner=u&&CL.owner===u.uid;
+  const isOwner=u&&CL.owner===u.uid,r=role(),ro=r==='viewer';
   const when=CL.lastSync?new Date(CL.lastSync).toLocaleTimeString([], {hour:'numeric',minute:'2-digit'}):'';
+  const roleOf=m=>m===(u&&u.email)&&isOwner?'owner':CL.viewers.includes(m)?'viewer':'scorekeeper';
+  const memberRow=m=>{const mr=roleOf(m);return `<li class="mem"><span class="who">${esc(m)}${m===(u&&u.email)?' (you)':''}<br><span class="mut">${ROLE_NAME[mr]}</span></span>${isOwner&&m!==u.email?`<span class="memacts"><span class="seg"><button class="${mr==='scorekeeper'?'on':''}" data-a="cl-role" data-v="${esc(m)}|scorekeeper">Scorekeeper</button><button class="${mr==='viewer'?'on':''}" data-a="cl-role" data-v="${esc(m)}|viewer">View only</button></span><button data-a="cl-remove" data-v="${esc(m)}">Remove</button></span>`:''}</li>`};
+  const pub=CL.pubId?`<p>Anyone with this link can see the record, season stats, box scores and the live game, by jersey number only:</p>
+      <div class="acts"><input id="clPubUrl" readonly value="${esc(pubUrl(CL.pubId))}" style="flex:3;font-size:13px" onclick="this.select()"><button class="pri" data-a="cl-pub-copy">Copy link</button><a class="btn" href="${esc(pubUrl(CL.pubId))}" target="_blank" rel="noopener">Open</a></div>
+      ${isOwner?`<label class="tog"><input type="checkbox" data-a="cl-list" ${CL.listed?'checked':''}> List this team on the teams page (${esc(location.origin+location.pathname)}#teams)</label>
+      <div class="acts" style="margin-top:8px"><button data-a="cl-pub-new">New link</button><button data-a="cl-pub-off">Turn off public page</button></div>`:''}
+      <p class="mut">The live game appears there while a scorekeeper has live sharing on, updated about every 3 seconds. Season stats update when a game is saved.</p>`
+    :isOwner?`<p class="mut">A link anyone can open without an account: record, season stats, box scores and the live game, with players by jersey number only (no names).</p><div class="acts"><button data-a="cl-pub-on">Make a public team page</button></div>`:'<p class="mut">Off. The owner can turn it on.</p>';
   return `<section class="box">${head}<p>${st==='error'||CL.err?`<b class="flag">${esc(CL.err)}</b>`:st==='connecting'?'Connecting…':navigator.onLine?`<b class="okc">✓ Synced</b>${when?' (last change '+when+')':''}`:'<b>Offline.</b> Changes are kept and sync when the device is back online.'}</p>
-    <p class="mut">Team space <b>${esc(CL.team||teamName(0))}</b> · signed in as ${esc(u.email)}${isOwner?' (owner)':''} · ${S.log.length} saved games, ${S.opps.length} saved opponents</p>
+    <p class="mut">Team space <b>${esc(CL.team||teamName(0))}</b> · signed in as ${esc(u.email)} · your access: <b>${ROLE_NAME[r]||''}</b> · ${S.log.length} saved games, ${S.opps.length} saved opponents</p>
+    ${ro?'<p class="flag" style="font-weight:600">View only: you see the team’s season and live game, but changes made on this device are not shared. Ask the owner if you need to keep score.</p>':''}
     <h3>Live game</h3>
-    <label class="tog"><input type="checkbox" data-a="cl-live" ${S.cloud.live?'checked':''}> Share this device's game in progress with the team space</label>
+    ${ro?'':`<label class="tog"><input type="checkbox" data-a="cl-live" ${S.cloud.live?'checked':''}> Share this device's game in progress with the team${CL.pubId?' and the public page':''}</label>`}
     <div class="acts"><button data-a="cl-watch">${VIEW&&VIEW.kind==='watch'?'Watching…':'Watch the live game'}</button></div>
-    <h3>Members</h3><ul class="pl">${CL.members.map(m=>`<li><span>${esc(m)}${m===(u&&u.email)?' (you)':''}</span>${isOwner&&m!==u.email?`<button data-a="cl-remove" data-v="${esc(m)}" style="min-height:40px">Remove</button>`:''}</li>`).join('')}</ul>
-    ${isOwner?`<div class="acts"><input id="clMember" type="email" placeholder="coach@school.org" autocapitalize="off" style="flex:2"><button data-a="cl-add">Add member</button></div><p class="mut">Members sign in with that email, create a password if they're new, and tap Join.</p>`:'<p class="mut">Only the owner can add or remove members.</p>'}
+    <h3>Public team page</h3>${pub}
+    ${isOwner&&CL.reqs.length?`<h3>Access requests <span class="reqbadge">${CL.reqs.length}</span></h3><ul class="pl">${CL.reqs.map(q=>`<li class="mem"><span class="who"><b>${esc(q.email)}</b> asks for <b>${q.want==='viewer'?'view only':'scorekeeper'}</b>${q.note?`<br><span class="mut">“${esc(q.note)}”</span>`:''}</span><span class="memacts"><button class="${q.want==='viewer'?'pri':''}" data-a="cl-approve" data-v="${esc(q.id)}|viewer">Approve view only</button><button class="${q.want==='scorekeeper'?'pri':''}" data-a="cl-approve" data-v="${esc(q.id)}|scorekeeper">Approve scorekeeper</button><button data-a="cl-decline" data-v="${esc(q.id)}">Decline</button></span></li>`).join('')}</ul>`:''}
+    ${ro?((S.cloud.requested||{})[S.cloud.teamId]==='scorekeeper'?'<p class="mut">Scorekeeper access requested. The owner will see it in the app.</p>':`<div class="acts"><input id="reqNote" placeholder="Note for the owner (optional)" style="flex:1 1 100%"><button data-a="cl-request" data-v="${esc(S.cloud.teamId)}|scorekeeper">Request scorekeeper access</button></div>`):''}
+    <h3>Members</h3><ul class="pl">${CL.members.map(memberRow).join('')}</ul>
+    ${isOwner?`<div class="acts"><input id="clMember" type="email" placeholder="coach@school.org" autocapitalize="off" style="flex:1 1 100%"><button data-a="cl-add" data-v="scorekeeper">Add as scorekeeper</button><button data-a="cl-add" data-v="viewer">Add as view only</button></div><p class="mut">Scorekeepers can score, save and edit games, rosters and opponents. View only can see everything but change nothing. Members sign in with that email (Create account if they're new) and tap Join.</p>`:'<p class="mut">Only the owner can add or remove members and change access.</p>'}
     <div class="acts" style="margin-top:10px"><button data-a="cl-sync">Sync now</button><button data-a="cl-leave">Stop syncing this device</button><button data-a="cl-signout">Sign out</button></div></section>`;
 }
 window.addEventListener('online',()=>{if(S.cloud.config&&!CL.api)cloudStart();else schedulePush();showSaved();if(S.ui.tab==='data')render()});
 window.addEventListener('offline',()=>{showSaved();if(S.ui.tab==='data')render()});
+// Public pages: #teams (all listed teams), #pub=ID (a team's page), #live=ID (its live game). No sign-in, nothing saved.
+const ROUTE=(h=>{let m;if(/^#teams$/.test(h))return{kind:'teams'};if((m=h.match(/^#(pub|live)=([A-Za-z0-9]{10,40})$/)))return{kind:m[1],id:m[2]};return null})(location.hash);
+const PUB=ROUTE&&ROUTE.id||null;
+// ================= roles and the public team page =================
+const role=()=>!CL.user?'none':CL.owner===CL.user.uid?'owner':CL.viewers.includes(CL.user.email)?'viewer':'scorekeeper';
+const canWrite=()=>role()!=='viewer';
+const ROLE_NAME={owner:'Owner',scorekeeper:'Scorekeeper',viewer:'View only'};
+const randId=n=>{const a='ABCDEFGHJKLMNPQRSTUVWXYZabcdefghijkmnopqrstuvwxyz23456789',b=new Uint8Array(n);crypto.getRandomValues(b);return [...b].map(x=>a[x%a.length]).join('')};
+const pubUrl=id=>location.origin+location.pathname+'#pub='+id;
+function numLine(r){const s=c=>r.reduce((a,x)=>a+x[c],0);
+  return{q:r.filter(x=>x[K.IN]).length,pts:r.reduce((a,x)=>a+ptsRow(x),0),a2:s(K.A2),m2:s(K.M2),a3:s(K.A3),m3:s(K.M3),fta:s(K.FTA),ftm:s(K.FTM),ast:s(K.AST),pf:s(K.PF),reb:s(K.REB),stl:s(K.STL),blk:s(K.BLK),to:s(K.TO)}}
+// Box score by jersey number only: player names never leave the device in the public copy.
+function pubBox(g,live){return [0,1].map(k=>{const t=g.t[k],row=p=>t.st[p.id]||zst();
+  return{rows:sortPl(t.players).map(p=>Object.assign({num:String(p.num)},live?{on:t.court.includes(p.id)}:{},numLine(row(p)))),
+    per:PER.map((_,i)=>t.players.reduce((a,p)=>a+ptsRow(row(p)[i]),0)),pf:PER.map((_,i)=>t.players.reduce((a,p)=>a+row(p)[i][K.PF],0))}})}
+function pubSeasonJson(){
+  const s=S.settings;
+  const players=seasonStats().filter(r=>r.gp>0).map(r=>{const o=Object.assign({},r);delete o.name;delete o.inRoster;o.num=String(o.num);return o}).sort((a,b)=>(+a.num)-(+b.num));
+  const games=S.log.slice().sort((a,b)=>a.game-b.game).map(x=>({game:x.game,date:x.date,opp:x.opp,ha:x.ha,tp:x.tp,op:x.op,
+    us:x.lines.filter(l=>l.qtrs>0||2*l.m2+3*l.m3+l.ftm>0).map(l=>({num:String(l.num),q:l.qtrs,pts:2*l.m2+3*l.m3+l.ftm,a2:l.a2,m2:l.m2,a3:l.a3,m3:l.m3,fta:l.fta,ftm:l.ftm,ast:l.ast,pf:l.pf,reb:l.reb,stl:l.stl,blk:l.blk,to:l.to})).sort((a,b)=>(+a.num)-(+b.num)),
+    box:x.box?pubBox(x.box.g,false):null}));
+  return JSON.stringify({team:s.team||'Our team',colors:{us:s.colors.us,usNum:s.colors.usNum||''},out:s.out,record:record(),games,players});
+}
+function pubLiveJson(){const g=S.g,s=S.settings;
+  return JSON.stringify({team:s.team||'Our team',opp:g.opp||'Opponent',ha:g.ha,date:g.date,per:g.per,poss:g.poss,oppColor:isHex(g.oppColor)?g.oppColor:s.colors.opp,warn:s.warn,out:s.out,bonus:s.bonus,
+    has:g.t[0].players.length>0&&g.t[1].players.length>0,box:pubBox(g,true)})}
+function schedulePubLive(){
+  if(!cloudOn()||!CL.pubId||!S.cloud.live||!canWrite()||CL.pubLiveT)return;
+  CL.pubLiveT=setTimeout(async()=>{CL.pubLiveT=null;if(!CL.pubId)return;const json=pubLiveJson(),hv=hsh(CL.pubId+json);if(hv===CL.pubLiveHash)return;CL.pubLiveHash=hv;
+    try{await CL.api.set(['publicLive',CL.pubId],{teamId:S.cloud.teamId,json,updatedAt:Date.now()})}catch(e){CL.pubLiveHash=''}},CL.pubLiveHash?3000:200);
+}
+function dirEntry(){const s=S.settings;return{name:s.team||'Our team',color:isHex(s.colors.us)?s.colors.us:'#d9480f',record:record(),gp:S.log.length,live:!!(S.cloud.live&&S.g.t[0].players.length&&S.g.t[1].players.length)}}
+async function pubDelete(id){if(!id)return;for(const c of ['public','publicLive','directory'])try{await CL.api.del([c,id])}catch(e){}}
+
+// ----- the public page itself (opened from a #pub= link; read only, saves nothing on the device) -----
+let PUBS=null,PUBL=null,PUBERR='',PUBOPEN=-1,DIR=null,PAPI=null;
+const pubMsg=(h,t)=>`<section class="box"><h2>${h}</h2><p>${t}</p><div class="acts"><a class="btn" href="#teams">All teams</a></div></section>`;
+async function publicMain(){
+  document.body.classList.add('public');
+  const m=$('#main');m.innerHTML='<section class="box"><p class="mut">Loading…</p></section>';
+  try{PAPI=await (window.__scorebookAdapter||firebaseAdapter)(S.cloud.config||BUILTIN_CFG)}
+  catch(e){m.innerHTML='<section class="box"><h2>No connection</h2><p>This page needs the internet. Check the connection and reload.</p></section>';return}
+  if(ROUTE.kind==='teams'){
+    DIR={};PAPI.watchCol(['directory'],ch=>{for(const c of ch){if(c.type==='removed')delete DIR[c.id];else DIR[c.id]=c.data}dirRender()},()=>{m.innerHTML=pubMsg('Teams aren’t available','Try again in a moment.')});
+    setInterval(dirRender,60000);return;
+  }
+  PAPI.watchDoc(['public',PUB],d=>{PUBERR=d?'':'gone';try{PUBS=d?JSON.parse(d.json):null}catch(e){PUBS=null}pubRender()},e=>{PUBERR='gone';pubRender()});
+  PAPI.watchDoc(['publicLive',PUB],d=>{try{PUBL=d?Object.assign(JSON.parse(d.json),{at:d.updatedAt}):null}catch(e){PUBL=null}pubRender()},()=>{});
+  setInterval(()=>{if(PUBL)pubRender()},20000);
+}
+const pubCols=[['PTS','pts'],['FG',r=>(r.m2+r.m3)+'-'+((r.a2??0)+(r.a3??0))],['3P',r=>r.m3+'-'+(r.a3??0)],['FT',r=>r.ftm+'-'+r.fta],['REB','reb'],['AST','ast'],['STL','stl'],['BLK','blk'],['TO','to'],['PF','pf']];
+function pubTable(rows,opts={}){
+  const v=(r,c)=>typeof c[1]==='function'?c[1](r):r[c[1]];
+  const sum=k=>rows.reduce((a,r)=>a+(+r[k]||0),0),T={pts:sum('pts'),m2:sum('m2'),m3:sum('m3'),a2:sum('a2'),a3:sum('a3'),ftm:sum('ftm'),fta:sum('fta'),reb:sum('reb'),ast:sum('ast'),stl:sum('stl'),blk:sum('blk'),to:sum('to'),pf:sum('pf')};
+  return `<div class="scroll"><table><thead><tr><th class="l">#</th>${pubCols.map(c=>`<th>${c[0]}</th>`).join('')}</tr></thead><tbody>
+    ${rows.map(r=>`<tr class="${opts.out&&r.pf>=opts.out?'fout':opts.warn&&r.pf>=opts.warn?'fwarn':''}"><td class="l b">${r.on?'<span class="ondot" title="on court"></span>':''}${esc(r.num)}</td>${pubCols.map(c=>`<td class="${c[1]==='pts'?'b':''}">${v(r,c)}</td>`).join('')}</tr>`).join('')||`<tr><td class="l mut" colspan="${pubCols.length+1}">No players yet</td></tr>`}</tbody>
+    <tfoot><tr><td class="l">Team</td>${pubCols.map(c=>`<td>${v(T,c)}</td>`).join('')}</tr></tfoot></table></div>`;
+}
+function pubQuarters(box,names){return `<div class="scroll"><table><thead><tr><th class="l"></th>${PER.map(x=>`<th>${x}</th>`).join('')}<th>Final</th></tr></thead><tbody>
+  ${[0,1].map(k=>`<tr><td class="l b">${esc(names[k])}</td>${box[k].per.map(v=>`<td>${v}</td>`).join('')}<td class="b">${box[k].per.reduce((a,b)=>a+b,0)}</td></tr>`).join('')}</tbody></table></div>`}
+// A game counts as live while its feed has updated in the last 15 minutes (halftime included).
+const liveFresh=L=>!!L&&L.has&&Date.now()-L.at<15*60e3;
+function dirRender(){
+  const m=$('#main'),list=Object.entries(DIR||{}).map(([id,d])=>Object.assign({id},d)).sort((a,b)=>(b.live&&Date.now()-b.updatedAt<5*3600e3)-(a.live&&Date.now()-a.updatedAt<5*3600e3)||String(a.name).localeCompare(String(b.name)));
+  document.title='Teams · Scorebook';
+  m.innerHTML=`<div class="stack"><section class="box"><h2>Teams <small>tap a team for its season and live games</small></h2>
+    ${list.length?`<div class="dirlist">${list.map(t=>{const live=t.live&&Date.now()-t.updatedAt<5*3600e3;return `<a class="dirteam" href="#pub=${esc(t.id)}" style="--tc:${esc(isHex(t.color)?t.color:'#888')}">
+      <span class="chip" style="background:${esc(isHex(t.color)?t.color:'#888')}"></span><span class="dn"><b>${esc(t.name)}</b><span class="mut">${esc(t.record||'0-0-0')} · ${t.gp||0} game${t.gp===1?'':'s'}</span></span>${live?'<span class="livebadge"><span class="livedot"></span>LIVE</span>':''}</a>`}).join('')}</div>`:'<p class="mut">No teams are listed yet.</p>'}</section>
+    <p class="mut" style="text-align:center">Players are shown by jersey number only.</p></div>`;
+}
+function liveBlock(L,full){
+  const names=[L.team,L.opp],sc=[0,1].map(k=>L.box[k].per.reduce((a,b)=>a+b,0)),p=Math.max(0,L.per);
+  const fouls=k=>L.box[k].pf[p],bonus=k=>fouls(1-k)>=L.bonus;
+  const fresh=Date.now()-L.at<90e3,when=new Date(L.at).toLocaleTimeString([], {hour:'numeric',minute:'2-digit'});
+  const score=`<div class="pubScore"><div class="ps us"><span class="nm">${esc(names[0])}</span><b>${sc[0]}</b><span class="mut">Fouls ${fouls(0)}${bonus(0)?' <span class="bn">BONUS</span>':''}</span></div>
+      <div class="pp"><b>${PER[p]}</b><span class="mut">${L.poss?'▶ '+esc(names[1])+' ball':'◀ '+esc(names[0])+' ball'}</span></div>
+      <div class="ps them"><span class="nm">${esc(names[1])}</span><b>${sc[1]}</b><span class="mut">Fouls ${fouls(1)}${bonus(1)?' <span class="bn">BONUS</span>':''}</span></div></div>`;
+  const head=`<h2><span>${fresh?'<span class="livedot"></span>Live':'Game in progress'}</span><small>${fresh?'updates every few seconds':'last update '+when}</small></h2>`;
+  if(!full)return `<section class="box pubLive">${head}${score}<div class="acts"><a class="btn pri" href="#live=${esc(PUB)}">Watch live game →</a></div></section>`;
+  return `<section class="box pubLive">${head}${score}${pubQuarters(L.box,names)}
+      <div class="grid2" style="margin-top:10px"><div><h3>${esc(names[0])}</h3>${pubTable(L.box[0].rows,{warn:L.warn,out:L.out})}</div><div><h3>${esc(names[1])}</h3>${pubTable(L.box[1].rows,{warn:L.warn,out:L.out})}</div></div>
+      <p class="mut"><span class="ondot"></span> on the court now · yellow: foul trouble</p></section>`;
+}
+function pubRender(){
+  const m=$('#main'),nav=`<div class="pubnav"><a href="#teams">← All teams</a>${ROUTE.kind==='live'?`<a href="#pub=${esc(PUB)}">Team page</a>`:''}</div>`;
+  if(PUBERR&&!PUBS){m.innerHTML=pubMsg('This page isn’t available','The link may have been turned off or replaced. Find the team on the list of all teams.');return}
+  if(!PUBS){m.innerHTML='<section class="box"><p class="mut">Loading…</p></section>';return}
+  const P=PUBS,us=isHex(P.colors.us)?P.colors.us:'#d9480f';
+  S.settings.colors.us=us;S.settings.colors.usNum=P.colors.usNum||'';
+  if(PUBL&&isHex(PUBL.oppColor))S.g.oppColor=PUBL.oppColor;
+  applyColors();document.title=P.team+' · Scorebook';
+  const L=liveFresh(PUBL)?PUBL:null;
+  if(ROUTE.kind==='live'){
+    m.innerHTML=`<div class="stack">${nav}${L?liveBlock(L,true):`<section class="box"><h2>${esc(P.team)}</h2><p>No game is live right now. The scoreboard appears here when the scorekeeper starts sharing.</p><div class="acts"><a class="btn" href="#pub=${esc(PUB)}">Season and past games</a></div></section>`}</div>`;return}
+  const n=P.games.length,pts=P.games.reduce((a,g)=>a+g.tp,0),alw=P.games.reduce((a,g)=>a+g.op,0),pr=P.players;
+  const season=`<section class="box"><h2>Season stats <small>by jersey number</small></h2><div class="scroll"><table><thead><tr><th class="l">#</th><th>GP</th><th>PTS</th><th>PPG</th><th>High</th><th>FG%</th><th>3PM</th><th>3P%</th><th>FT%</th><th>REB</th><th>AST</th><th>STL</th><th>BLK</th><th>TO</th><th>PF</th></tr></thead>
+    <tbody>${pr.map(r=>`<tr><td class="l b">${esc(r.num)}</td><td>${r.gp}</td><td class="b">${r.pts}</td><td>${avg(r.pts,r.gp)}</td><td>${r.hi}</td><td>${pct(r.m2t+r.m3t,r.a2+r.a3)}</td><td>${r.m3}</td><td>${pct(r.m3t,r.a3)}</td><td>${pct(r.ftm,r.fta)}</td><td>${r.reb}</td><td>${r.ast}</td><td>${r.stl}</td><td>${r.blk}</td><td>${r.to}</td><td>${r.pf}</td></tr>`).join('')||'<tr><td class="l mut" colspan="15">No games yet</td></tr>'}</tbody></table></div></section>`;
+  const games=`<section class="box"><h2>Games <small>tap a game for its box score</small></h2>
+    ${P.games.slice().reverse().map(g=>{const r=g.tp>g.op?'W':g.tp<g.op?'L':'T';return `<details ${PUBOPEN===g.game?'open':''} data-g="${g.game}"><summary><span class="wl ${r}">${r}</span><b>${esc(fmtDate(g.date))}</b><span>${g.ha==='Away'?'at':'vs'} ${esc(g.opp)}</span><span class="n">${g.tp}-${g.op}</span></summary>
+      ${g.box?pubQuarters(g.box,[P.team,g.opp]):''}<h3>${esc(P.team)}</h3>${pubTable(g.us)}${g.box?`<h3>${esc(g.opp)}</h3>${pubTable(g.box[1].rows)}`:''}</details>`}).join('')||'<p class="mut">No games yet.</p>'}</section>`;
+  m.innerHTML=`<div class="stack">${nav}<section class="box pubHead"><h2><span><span class="chip" style="background:${esc(us)}"></span>${esc(P.team)}</span><small>${n} game${n===1?'':'s'}</small></h2>
+    <div class="kv"><div>Record (W-L-T)<b>${esc(P.record)}</b></div><div>Points per game<b>${avg(pts,n)||'-'}</b></div><div>Allowed per game<b>${avg(alw,n)||'-'}</b></div></div></section>
+    ${L?liveBlock(L,false):''}${season}${games}<p class="mut" style="text-align:center">Players are shown by jersey number only. Shared by the team's scorekeeper.</p></div>`;
+}
+document.addEventListener('toggle',e=>{if(PUB&&e.target.dataset&&e.target.dataset.g)PUBOPEN=e.target.open?+e.target.dataset.g:(PUBOPEN===+e.target.dataset.g?-1:PUBOPEN)},true);
 function softRender(){const a=document.activeElement;if(a&&/INPUT|TEXTAREA|SELECT/.test(a.tagName)&&$('#main').contains(a)){renderBoard();return}render()}
 
 // ================= helpers =================
@@ -934,7 +1115,7 @@ function render(){
   renderBoard();
   for(const b of document.querySelectorAll('#tabs [data-a=tab]'))b.classList.toggle('on',b.dataset.v===S.ui.tab);
   const m=$('#main');
-  document.body.classList.toggle('viewing',!!VIEW);
+  document.body.classList.toggle('viewing',!!VIEW);try{reqBadge()}catch(e){}
   m.innerHTML=viewBar()+({score:vScore,detail:vDetail,game:vGame,summary:vSummary,season:vSeason,data:vData}[S.ui.tab]||vScore)();
 }
 function viewBar(){
@@ -1298,6 +1479,7 @@ async function importExcel(file){
 document.addEventListener('click',e=>{
   const m=e.target.closest('[data-m]');if(m&&modalCb){const cb=modalCb;cb(m.dataset.m);return}
   if(e.target===$('#modal')&&modalCb){modalCb('no');return}
+  if(ROUTE)return;
   const el=e.target.closest('[data-a]');if(!el||el.disabled)return;
   const a=el.dataset.a,v=el.dataset.v,k=el.dataset.k!==undefined?+el.dataset.k:null;
   if(a.startsWith('cl-')){if(el.type==='checkbox')e.preventDefault();cloudAction(a,v);return}
@@ -1351,6 +1533,7 @@ document.addEventListener('click',e=>{
   }
 });
 document.addEventListener('change',e=>{
+  if(ROUTE)return;
   const el=e.target,c=el.dataset.c,a=el.dataset.a;
   if(VIEW&&(c||a)&&!String(a).startsWith('cl-')){render();return toast('View only. Tap Back to my game to keep scoring.',true)}
   if(a==='instant'){S.ui.instant=el.checked;save();toast(el.checked?'Instant subs on: OUT then IN applies at once.':'Instant subs off: pairs wait for Confirm.');return}
@@ -1373,6 +1556,7 @@ document.addEventListener('change',e=>{
 $('#fileX').addEventListener('change',e=>{const f=e.target.files[0];e.target.value='';if(f)importExcel(f)});
 $('#fileJ').addEventListener('change',e=>{const f=e.target.files[0];e.target.value='';if(f)restore(f)});
 document.addEventListener('keydown',e=>{
+  if(ROUTE)return;
   if($('#modal').classList.contains('on')){if(e.key==='Escape'&&modalCb)modalCb('no');return}
   if(/INPUT|SELECT|TEXTAREA/.test(document.activeElement.tagName)||e.metaKey||e.altKey)return;
   if(e.ctrlKey&&e.shiftKey&&e.key.toLowerCase()==='i'){e.preventDefault();S.ui.instant=!S.ui.instant;save();render();toast(S.ui.instant?'Instant subs on.':'Instant subs off.');return}
@@ -1397,7 +1581,8 @@ function resolveBuf(){clearTimeout(bufT);const n=buf;buf='';if(!n)return;const i
 
 // ================= start =================
 if(window.__scorebookAdapter)window.__sbEval=x=>eval(x); // test hook, only with the test database stand-in
-render();welcome();cloudStart();
+if(ROUTE)publicMain();else{render();welcome();cloudStart();}
+window.addEventListener('hashchange',()=>{if(ROUTE||/^#(teams|pub=|live=)/.test(location.hash))location.reload()});
 if('serviceWorker' in navigator&&location.protocol==='https:'){navigator.serviceWorker.register('sw.js').catch(()=>{})}
 }
 </script>
