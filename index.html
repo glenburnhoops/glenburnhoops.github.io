@@ -178,6 +178,12 @@ td.b{font-weight:800}
 .ed td.lock button{opacity:.5}
 .ed.minus td button{border-color:var(--out);color:var(--out)}
 .grid2{display:grid;gap:12px}
+.ginfo{display:grid;gap:4px 28px}
+@media(min-width:900px){.ginfo{grid-template-columns:1.2fr 1fr 1fr}.ginfo .form{grid-template-columns:1fr}}
+.h0{margin-top:0}
+@media(max-width:899px){.h0{margin-top:16px}}
+.ha{font-size:12px;font-weight:800;letter-spacing:.06em;text-transform:uppercase;border-radius:6px;padding:2px 8px;border:1px solid var(--line)}
+.ha.home{background:var(--ink);color:var(--card);border-color:var(--ink)}
 @media(min-width:900px){.grid2{grid-template-columns:1fr 1fr}}
 .form{display:grid;grid-template-columns:repeat(auto-fit,minmax(170px,1fr));gap:10px}
 .form label{display:grid;gap:4px;font-size:13px;color:var(--mut)}
@@ -699,33 +705,34 @@ function vGame(){
   const c=S.settings.colors;
   const numCtl=(which,cur)=>`<div class="sw" style="margin:0"><button data-a="numauto" data-k="${which}" class="${cur?'':'on'}" style="width:auto;border-radius:10px;padding:0 12px;min-height:44px">Auto</button><input type="color" value="${esc(cur||'#ffffff')}" data-c="color-${which}" aria-label="Number colour"></div>`;
   const preview=k=>`<span class="mj" style="width:64px;height:69px;color:${k?'var(--oppInk)':'var(--usInk)'}"><svg viewBox="0 0 100 108" aria-hidden="true"><path class="body" d="${JPATH}" style="fill:${k?'var(--opp)':'var(--us)'};stroke:${k?'var(--oppTextL)':'var(--usTextL)'}"/><path class="trim" d="${JTRIM}"/></svg><b style="font-size:24px;top:36%">${esc((T(k).players[0]||{num:'00'}).num)}</b></span>`;
-  return `<div class="grid2">
-   <section class="box"><h2>Game info</h2><div class="form">
+  const info=`<section class="box"><h2>Game info</h2><div class="ginfo"><div><div class="form">
      <label>Date<input type="date" value="${esc(g.date)}" data-c="gdate"></label>
      <label>Location<input value="${esc(g.loc)}" data-c="gloc"></label>
-     <label>${esc(teamName(0))} is<select data-c="gha"><option ${g.ha==='Home'?'selected':''}>Home</option><option ${g.ha==='Away'?'selected':''}>Away</option></select></label></div>
-     <h3>Rules</h3><div class="form">
+     <label>${esc(teamName(0))} is<select data-c="gha"><option ${g.ha==='Home'?'selected':''}>Home</option><option ${g.ha==='Away'?'selected':''}>Away</option></select></label></div></div>
+     <div><h3 class="h0">Rules</h3><div class="form">
      <label>Player foul warning at<input type="number" min="1" max="10" value="${s.warn}" data-c="swarn"></label>
      <label>Player foul-out at<input type="number" min="1" max="10" value="${s.out}" data-c="sout"></label>
      <label>Team bonus at (fouls / period)<input type="number" min="1" max="20" value="${s.bonus}" data-c="sbonus"></label></div>
-     <label class="tog"><input type="checkbox" data-a="forcesub" ${s.forceSub!==false?'checked':''}> Fouled-out players must be replaced and can't return</label>
-     <h3>Finish</h3><div class="acts"><button class="pri" data-a="savegame">Save game to season</button><button data-a="cleargame">New game (clear)</button></div>
-     <p class="mut">Save game adds one line per ${esc(teamName(0))} player to the season record, like Save Game in Excel, and remembers the opponent. New game keeps your roster and Home/Away.</p></section>
-   <section class="box"><h2><span style="display:flex;align-items:center;gap:12px">${preview(0)} Your team</span><small>season team · ${T(0).players.length} of 15 players</small></h2>
+     <label class="tog"><input type="checkbox" data-a="forcesub" ${s.forceSub!==false?'checked':''}> Fouled-out players must be replaced and can't return</label></div>
+     <div><h3 class="h0">Finish</h3><div class="acts"><button class="pri" data-a="savegame">Save game to season</button><button data-a="cleargame">New game (clear)</button></div>
+     <p class="mut">Save game adds one line per ${esc(teamName(0))} player to the season record, like Save Game in Excel, and remembers the opponent. New game keeps your roster and Home/Away.</p></div></div></section>`;
+  const tagHA=k=>{const h=(g.ha==='Away')===(k===1);return `<span class="ha ${h?'home':'away'}">${h?'Home':'Away'}</span>`};
+  const usCard=`<section class="box"><h2><span style="display:flex;align-items:center;gap:12px">${preview(0)} ${tagHA(0)} ${esc(teamName(0))}</span><small>your team · ${T(0).players.length} of 15 players</small></h2>
      <div class="form"><label>Team name<input value="${esc(s.team)}" data-c="steam" maxlength="30" placeholder="Your team name"></label>
      <label>Scoreboard name (optional)<input value="${esc(s.short||'')}" data-c="sshort" maxlength="12" placeholder="Short name"></label></div>
      <h3>Jersey colour</h3>${swatches('us',c.us)}
      <h3>Number colour</h3>${numCtl('usnum',isHex(c.usNum)?c.usNum:'')}
-     <h3>Roster</h3>${roster(0)}<p class="mut">Adding a player also adds them to the season roster. Renaming updates past games too.</p></section>
-   <section class="box"><h2><span style="display:flex;align-items:center;gap:12px">${preview(1)} Opponent</span><small>this game · ${T(1).players.length} of 15 players</small></h2>
+     <h3>Roster</h3>${roster(0)}<p class="mut">Adding a player also adds them to the season roster. Renaming updates past games too.</p></section>`;
+  const oppCard=`<section class="box"><h2><span style="display:flex;align-items:center;gap:12px">${preview(1)} ${tagHA(1)} ${esc(teamName(1))}</span><small>opponent · ${T(1).players.length} of 15 players</small></h2>
      <div class="acts" style="margin-bottom:8px"><select data-c="loadopp" aria-label="Saved opponents"><option value="">${S.opps.length?'Load a saved opponent…':'No saved opponents yet'}</option>${S.opps.map(o=>`<option value="${esc(o.name)}">${esc(o.name)} (${o.players.length})</option>`).join('')}</select>
      <button data-a="saveopp">Save to opponents list</button></div>
      <div class="form"><label>Opponent name<input value="${esc(g.opp)}" data-c="gopp" maxlength="30" placeholder="Opponent name"></label>
      <label>Scoreboard name (optional)<input value="${esc(g.oppShort||'')}" data-c="goshort" maxlength="12" placeholder="Short name"></label></div>
      <h3>Jersey colour ${isHex(g.oppColor)?'<button data-a="colgame" style="min-height:36px;font-size:13px;margin-left:8px">Use default</button>':''}</h3>${swatches('game',oppColor())}
      <h3>Number colour</h3>${numCtl('oppnum',isHex(g.oppNum)?g.oppNum:'')}
-     <h3>Roster</h3>${roster(1)}<p class="mut">Saved opponents keep their name, colours and roster, ready for the next time you play them.</p></section>
-  </div>`;
+     <h3>Roster</h3>${roster(1)}<p class="mut">Saved opponents keep their name, colours and roster, ready for the next time you play them.</p></section>`;
+  const away=g.ha==='Away';
+  return `<div class="stack">${info}<div class="grid2">${away?oppCard+usCard:usCard+oppCard}</div></div>`;
 }
 function vDetail(){
   const k=S.ui.team,ep=S.ui.edPer,t=T(k);
