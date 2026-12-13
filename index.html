@@ -218,6 +218,10 @@ a.btn{display:inline-flex;align-items:center;justify-content:center;min-height:4
 .pl li.mem{flex-wrap:wrap;gap:6px 10px}.pl li.mem .who{flex:1 1 100%;min-width:0;overflow-wrap:anywhere}
 .memacts{display:flex;gap:6px;align-items:center;flex-wrap:nowrap}.memacts button,.memacts .seg{flex:none}.memacts button{min-height:40px;padding:0 12px;white-space:nowrap;font-size:14px}.memacts .seg{flex-wrap:nowrap}
 .reqbadge{display:inline-block;min-width:20px;padding:0 6px;border-radius:10px;background:#e03131;color:#fff;font-size:12px;font-weight:800;line-height:20px;text-align:center;vertical-align:1px}
+.homepg .hero{text-align:center;padding:28px 18px}.homepg h1{font-size:30px;margin:0 0 12px}.homepg .hero p{font-size:17px;max-width:640px;margin:0 auto 10px;line-height:1.5}
+.homepg .hero .acts{justify-content:center;margin-top:16px}a.btn.big{min-height:56px;font-size:19px;padding:0 34px}
+.staffln{text-align:center;font-size:13px;margin:4px 0 0}.staffln a{color:var(--mut)}
+.staffbox{max-width:560px;margin:0 auto;width:100%}button.dirteam{font:inherit;text-align:left;cursor:pointer;width:100%}
 .pubnav{display:flex;gap:16px;font-weight:600}.pubnav a{color:inherit}
 .dirlist{display:grid;gap:8px;grid-template-columns:repeat(auto-fill,minmax(260px,1fr))}
 .dirteam{display:flex;align-items:center;gap:10px;padding:14px;border:1px solid var(--line);border-left:6px solid var(--tc);border-radius:14px;color:inherit;text-decoration:none;background:var(--card);min-height:64px}
@@ -349,7 +353,7 @@ let VIEW=null;const EMPTY_G=freshGame();
 // changes are compared with what was last synced (by fingerprint) and only the differences are sent.
 const FB='https://www.gstatic.com/firebasejs/13.4.0/';
 const DEVICE=(()=>{try{let d=localStorage.getItem('scorebook-device');if(!d){d=Math.random().toString(36).slice(2,10);localStorage.setItem('scorebook-device',d)}return d}catch(e){return 'dev'+Math.random().toString(36).slice(2,6)}})();
-const CL={reqs:[],reqMap:{},reqFirst:true,dir:null,listed:false,viewers:[],pubId:null,pubLiveT:null,pubLiveHash:'',pend:{},retryT:null,api:null,state:'off',err:'',user:null,teams:null,unsub:[],team:null,members:[],owner:null,first:{},cloudGames:{},cloudOpps:{},pushT:null,liveT:null,liveHash:'',inflight:0,lastSync:null,watchUnsub:null};
+const CL={site:null,reqs:[],reqMap:{},reqFirst:true,dir:null,listed:false,viewers:[],pubId:null,pubLiveT:null,pubLiveHash:'',pend:{},retryT:null,api:null,state:'off',err:'',user:null,teams:null,unsub:[],team:null,members:[],owner:null,first:{},cloudGames:{},cloudOpps:{},pushT:null,liveT:null,liveHash:'',inflight:0,lastSync:null,watchUnsub:null};
 const hsh=s=>{let h=5381;for(let i=0;i<s.length;i++)h=((h<<5)+h+s.charCodeAt(i))|0;return (h>>>0).toString(36)+'.'+s.length};
 const oppKey=name=>String(name).toLowerCase().replace(/[^a-z0-9]+/g,'-').replace(/^-+|-+$/g,'')||'opponent';
 const newGameId=()=>'g'+Date.now().toString(36)+Math.random().toString(36).slice(2,6);
@@ -384,7 +388,7 @@ async function firebaseAdapter(cfg){
     newId:()=>F.doc(col(['teams'])).id,
     set:(p,data,merge)=>F.setDoc(ref(p),data,merge?{merge:true}:undefined),
     del:p=>F.deleteDoc(ref(p)),
-    watchDoc:(p,cb,err)=>F.onSnapshot(ref(p),s=>{if(!s.metadata.hasPendingWrites)cb(s.exists()?s.data():null)},err),
+    watchDoc:(p,cb,err)=>{let last;return F.onSnapshot(ref(p),{includeMetadataChanges:true},s=>{if(s.metadata.hasPendingWrites)return;const d=s.exists()?s.data():null,k=JSON.stringify(d);if(k===last)return;last=k;cb(d)},err)},
     watchCol:(p,cb,err)=>F.onSnapshot(col(p),s=>{const ch=s.docChanges().filter(c=>c.type==='removed'||!c.doc.metadata.hasPendingWrites).map(c=>({type:c.type,id:c.doc.id,data:c.doc.data()}));if(ch.length||!s.metadata.hasPendingWrites)cb(ch)},err)
   };
 }
@@ -424,7 +428,8 @@ function cloudConnect(){
   CL.unsub.push(CL.api.watchCol([...tp,'opponents'],ch=>onOpps(ch),fail));
   CL.unsub.push(CL.api.watchCol([...tp,'games'],ch=>onGames(ch),fail));
   CL.reqMap={};CL.reqs=[];CL.reqFirst=true;
-  CL.unsub.push(CL.api.watchCol([...tp,'requests'],ch=>onReqs(ch),()=>{}));   // only the owner may read requests; others get a quiet refusal
+  CL.unsub.push(CL.api.watchCol([...tp,'requests'],ch=>onReqs(ch),()=>{}));
+  CL.unsub.push(CL.api.watchDoc(['site','home'],d=>{CL.site=d||{};if(S.ui.tab==='data')softRender()},()=>{}));   // only the owner may read requests; others get a quiet refusal
 }
 function onReqs(ch){
   const added=[];
@@ -581,6 +586,9 @@ async function cloudAction1(a,v){
       await api.set(teamPath(),{members:CL.members.includes(e)?CL.members:[...CL.members,e],viewers:vw,updatedAt:Date.now(),by:DEVICE},true);
       await api.del([...teamPath(),'requests',uid]);toast(e+' approved as '+(r==='viewer'?'view only':'a scorekeeper')+'.');return}
     if(a==='cl-decline'){if(!await ask('Decline request','Decline '+esc((CL.reqMap[v]||{}).email||'this request')+'?','Decline','Cancel',true))return;await api.del([...teamPath(),'requests',v]);return}
+    if(a==='cl-site'){const t=val('siteTitle').slice(0,80),msg=(($('#siteMsg')||{}).value||'').trim().slice(0,1000);
+      await api.set(['site','home'],{title:t,message:msg,teamId:S.cloud.teamId,updatedAt:Date.now()});CL.site={title:t,message:msg};toast('Homepage saved.');render();return}
+    if(a==='cl-home-copy'){const url=location.origin+location.pathname+'#home';try{await navigator.clipboard.writeText(url);toast('Homepage address copied.')}catch(e){toast(url)}return}
     if(a==='cl-pub-copy'){const url=pubUrl(CL.pubId);try{await navigator.clipboard.writeText(url);toast('Link copied.')}catch(e){const i=$('#clPubUrl');if(i){i.focus();i.select()}toast('Select the link and copy it.')}return}
     if(a==='cl-remove'){if(v===CL.user.email)return toast('You can\'t remove yourself; you own this team space.',true);
       if(!await ask('Remove member','Remove '+esc(v)+' from the team space? They keep what is already on their devices but can no longer sync.','Remove','Cancel',true))return;
@@ -633,6 +641,10 @@ function cloudBox(){
     <h3>Live game</h3>
     ${ro?'':`<label class="tog"><input type="checkbox" data-a="cl-live" ${S.cloud.live?'checked':''}> Share this device's game in progress with the team${CL.pubId?' and the public page':''}</label>`}
     <div class="acts"><button data-a="cl-watch">${VIEW&&VIEW.kind==='watch'?'Watching…':'Watch the live game'}</button></div>
+    ${isOwner?`<h3>Public homepage</h3><p class="mut">The page for everyone: your welcome message, a Teams button, and any live games. Address: <b>${esc(location.origin+location.pathname)}#home</b></p>
+      <div class="form"><label>Title<input id="siteTitle" maxlength="80" placeholder="${esc(SITE_DEFAULT.title)}" value="${esc((CL.site&&CL.site.title)||'')}"></label></div>
+      <label class="mut" style="display:block;margin-top:6px">Welcome message<textarea id="siteMsg" rows="4" maxlength="1000" style="width:100%;font:inherit;border:1px solid var(--line);border-radius:10px;padding:8px;background:var(--bg);margin-top:4px" placeholder="${esc(SITE_DEFAULT.message)}">${esc((CL.site&&CL.site.message)||'')}</textarea></label>
+      <div class="acts" style="margin-top:8px"><button class="pri" data-a="cl-site">Save homepage</button><button data-a="cl-home-copy">Copy address</button><a class="btn" href="#home" target="_blank" rel="noopener">Open</a></div>`:''}
     <h3>Public team page</h3>${pub}
     ${isOwner&&CL.reqs.length?`<h3>Access requests <span class="reqbadge">${CL.reqs.length}</span></h3><ul class="pl">${CL.reqs.map(q=>`<li class="mem"><span class="who"><b>${esc(q.email)}</b> asks for <b>${q.want==='viewer'?'view only':'scorekeeper'}</b>${q.note?`<br><span class="mut">“${esc(q.note)}”</span>`:''}</span><span class="memacts"><button class="${q.want==='viewer'?'pri':''}" data-a="cl-approve" data-v="${esc(q.id)}|viewer">Approve view only</button><button class="${q.want==='scorekeeper'?'pri':''}" data-a="cl-approve" data-v="${esc(q.id)}|scorekeeper">Approve scorekeeper</button><button data-a="cl-decline" data-v="${esc(q.id)}">Decline</button></span></li>`).join('')}</ul>`:''}
     ${ro?((S.cloud.requested||{})[S.cloud.teamId]==='scorekeeper'?'<p class="mut">Scorekeeper access requested. The owner will see it in the app.</p>':`<div class="acts"><input id="reqNote" placeholder="Note for the owner (optional)" style="flex:1 1 100%"><button data-a="cl-request" data-v="${esc(S.cloud.teamId)}|scorekeeper">Request scorekeeper access</button></div>`):''}
@@ -643,7 +655,7 @@ function cloudBox(){
 window.addEventListener('online',()=>{if(S.cloud.config&&!CL.api)cloudStart();else schedulePush();showSaved();if(S.ui.tab==='data')render()});
 window.addEventListener('offline',()=>{showSaved();if(S.ui.tab==='data')render()});
 // Public pages: #teams (all listed teams), #pub=ID (a team's page), #live=ID (its live game). No sign-in, nothing saved.
-const ROUTE=(h=>{let m;if(/^#teams$/.test(h))return{kind:'teams'};if((m=h.match(/^#(pub|live)=([A-Za-z0-9]{10,40})$/)))return{kind:m[1],id:m[2]};return null})(location.hash);
+const ROUTE=(h=>{let m;if(/^#staff$/.test(h))return{kind:'staff'};if(/^#home$/.test(h))return{kind:'home'};if(/^#teams$/.test(h))return{kind:'teams'};if((m=h.match(/^#(pub|live)=([A-Za-z0-9]{10,40})$/)))return{kind:m[1],id:m[2]};return null})(location.hash);
 const PUB=ROUTE&&ROUTE.id||null;
 // ================= roles and the public team page =================
 const role=()=>!CL.user?'none':CL.owner===CL.user.uid?'owner':CL.viewers.includes(CL.user.email)?'viewer':'scorekeeper';
@@ -677,16 +689,31 @@ function dirEntry(){const s=S.settings;return{name:s.team||'Our team',color:isHe
 async function pubDelete(id){if(!id)return;for(const c of ['public','publicLive','directory'])try{await CL.api.del([c,id])}catch(e){}}
 
 // ----- the public page itself (opened from a #pub= link; read only, saves nothing on the device) -----
-let PUBS=null,PUBL=null,PUBERR='',PUBOPEN=-1,DIR=null,PAPI=null;
+let PUBS=null,PUBL=null,PUBERR='',PUBOPEN=-1,DIR=null,PAPI=null,SITE=null;
+const SITE_DEFAULT={title:'Welcome',message:'Follow our basketball teams: season records, stats and live games.'};
+const dirLive=t=>!!t.live&&Date.now()-t.updatedAt<5*3600e3;
+function homeRender(){
+  const m=$('#main');if(SITE===null||DIR===null){m.innerHTML='<section class="box"><p class="mut">Loading\u2026</p></section>';return}
+  const title=(SITE.title||'').trim()||SITE_DEFAULT.title,msg=(SITE.message||'').trim()||SITE_DEFAULT.message;
+  const teams=Object.entries(DIR).map(([id,d])=>Object.assign({id},d)),live=teams.filter(dirLive).sort((a,b)=>String(a.name).localeCompare(String(b.name)));
+  document.title=title;
+  m.innerHTML=`<div class="stack homepg"><section class="box hero"><h1>${esc(title)}</h1>${msg.split(/\n{2,}/).map(p=>`<p>${esc(p).replace(/\n/g,'<br>')}</p>`).join('')}
+      <div class="acts"><a class="btn pri big" href="#teams">Teams \u2192</a></div></section>
+    ${live.length?`<section class="box"><h2><span><span class="livedot"></span>Live now</span></h2><div class="dirlist">${live.map(t=>`<a class="dirteam" href="#live=${esc(t.id)}" style="--tc:${esc(isHex(t.color)?t.color:'#888')}"><span class="chip" style="background:${esc(isHex(t.color)?t.color:'#888')}"></span><span class="dn"><b>${esc(t.name)}</b><span class="mut">Watch the live game</span></span><span class="livebadge"><span class="livedot"></span>LIVE</span></a>`).join('')}</div></section>`:''}
+    <p class="mut" style="text-align:center">${teams.length} team${teams.length===1?'':'s'} \u00b7 players are shown by jersey number only</p>${staffFoot}</div>`;
+}
 const pubMsg=(h,t)=>`<section class="box"><h2>${h}</h2><p>${t}</p><div class="acts"><a class="btn" href="#teams">All teams</a></div></section>`;
 async function publicMain(){
   document.body.classList.add('public');
   const m=$('#main');m.innerHTML='<section class="box"><p class="mut">Loading…</p></section>';
   try{PAPI=await (window.__scorebookAdapter||firebaseAdapter)(S.cloud.config||BUILTIN_CFG)}
   catch(e){m.innerHTML='<section class="box"><h2>No connection</h2><p>This page needs the internet. Check the connection and reload.</p></section>';return}
-  if(ROUTE.kind==='teams'){
-    DIR={};PAPI.watchCol(['directory'],ch=>{for(const c of ch){if(c.type==='removed')delete DIR[c.id];else DIR[c.id]=c.data}dirRender()},()=>{m.innerHTML=pubMsg('Teams aren’t available','Try again in a moment.')});
-    setInterval(dirRender,60000);return;
+  if(ROUTE.kind==='staff')return staffMain();
+  if(ROUTE.kind==='teams'||ROUTE.kind==='home'){
+    const draw=()=>ROUTE.kind==='home'?homeRender():dirRender();
+    DIR={};PAPI.watchCol(['directory'],ch=>{for(const c of ch){if(c.type==='removed')delete DIR[c.id];else DIR[c.id]=c.data}draw()},()=>{if(ROUTE.kind==='teams')m.innerHTML=pubMsg('Teams aren\u2019t available','Try again in a moment.');else{DIR=DIR||{};draw()}});
+    if(ROUTE.kind==='home')PAPI.watchDoc(['site','home'],d=>{SITE=d||{};draw()},()=>{SITE={};draw()});
+    setInterval(draw,60000);return;
   }
   PAPI.watchDoc(['public',PUB],d=>{PUBERR=d?'':'gone';try{PUBS=d?JSON.parse(d.json):null}catch(e){PUBS=null}pubRender()},e=>{PUBERR='gone';pubRender()});
   PAPI.watchDoc(['publicLive',PUB],d=>{try{PUBL=d?Object.assign(JSON.parse(d.json),{at:d.updatedAt}):null}catch(e){PUBL=null}pubRender()},()=>{});
@@ -707,10 +734,10 @@ const liveFresh=L=>!!L&&L.has&&Date.now()-L.at<15*60e3;
 function dirRender(){
   const m=$('#main'),list=Object.entries(DIR||{}).map(([id,d])=>Object.assign({id},d)).sort((a,b)=>(b.live&&Date.now()-b.updatedAt<5*3600e3)-(a.live&&Date.now()-a.updatedAt<5*3600e3)||String(a.name).localeCompare(String(b.name)));
   document.title='Teams · Scorebook';
-  m.innerHTML=`<div class="stack"><section class="box"><h2>Teams <small>tap a team for its season and live games</small></h2>
-    ${list.length?`<div class="dirlist">${list.map(t=>{const live=t.live&&Date.now()-t.updatedAt<5*3600e3;return `<a class="dirteam" href="#pub=${esc(t.id)}" style="--tc:${esc(isHex(t.color)?t.color:'#888')}">
+  m.innerHTML=`<div class="stack"><div class="pubnav"><a href="#home">\u2190 Home</a></div><section class="box"><h2>Teams <small>tap a team for its season and live games</small></h2>
+    ${list.length?`<div class="dirlist">${list.map(t=>{const live=dirLive(t);return `<a class="dirteam" href="#pub=${esc(t.id)}" style="--tc:${esc(isHex(t.color)?t.color:'#888')}">
       <span class="chip" style="background:${esc(isHex(t.color)?t.color:'#888')}"></span><span class="dn"><b>${esc(t.name)}</b><span class="mut">${esc(t.record||'0-0-0')} · ${t.gp||0} game${t.gp===1?'':'s'}</span></span>${live?'<span class="livebadge"><span class="livedot"></span>LIVE</span>':''}</a>`}).join('')}</div>`:'<p class="mut">No teams are listed yet.</p>'}</section>
-    <p class="mut" style="text-align:center">Players are shown by jersey number only.</p></div>`;
+    <p class="mut" style="text-align:center">Players are shown by jersey number only.</p>${staffFoot}</div>`;
 }
 function liveBlock(L,full){
   const names=[L.team,L.opp],sc=[0,1].map(k=>L.box[k].per.reduce((a,b)=>a+b,0)),p=Math.max(0,L.per);
@@ -726,7 +753,7 @@ function liveBlock(L,full){
       <p class="mut"><span class="ondot"></span> on the court now · yellow: foul trouble</p></section>`;
 }
 function pubRender(){
-  const m=$('#main'),nav=`<div class="pubnav"><a href="#teams">← All teams</a>${ROUTE.kind==='live'?`<a href="#pub=${esc(PUB)}">Team page</a>`:''}</div>`;
+  const m=$('#main'),nav=`<div class="pubnav"><a href="#home">\u2190 Home</a><a href="#teams">All teams</a>${ROUTE.kind==='live'?`<a href="#pub=${esc(PUB)}">Team page</a>`:''}</div>`;
   if(PUBERR&&!PUBS){m.innerHTML=pubMsg('This page isn’t available','The link may have been turned off or replaced. Find the team on the list of all teams.');return}
   if(!PUBS){m.innerHTML='<section class="box"><p class="mut">Loading…</p></section>';return}
   const P=PUBS,us=isHex(P.colors.us)?P.colors.us:'#d9480f';
@@ -735,7 +762,7 @@ function pubRender(){
   applyColors();document.title=P.team+' · Scorebook';
   const L=liveFresh(PUBL)?PUBL:null;
   if(ROUTE.kind==='live'){
-    m.innerHTML=`<div class="stack">${nav}${L?liveBlock(L,true):`<section class="box"><h2>${esc(P.team)}</h2><p>No game is live right now. The scoreboard appears here when the scorekeeper starts sharing.</p><div class="acts"><a class="btn" href="#pub=${esc(PUB)}">Season and past games</a></div></section>`}</div>`;return}
+    m.innerHTML=`<div class="stack">${nav}${L?liveBlock(L,true)+staffFoot:`<section class="box"><h2>${esc(P.team)}</h2><p>No game is live right now. The scoreboard appears here when the scorekeeper starts sharing.</p><div class="acts"><a class="btn" href="#pub=${esc(PUB)}">Season and past games</a></div></section>`}</div>`;return}
   const n=P.games.length,pts=P.games.reduce((a,g)=>a+g.tp,0),alw=P.games.reduce((a,g)=>a+g.op,0),pr=P.players;
   const season=`<section class="box"><h2>Season stats <small>by jersey number</small></h2><div class="scroll"><table><thead><tr><th class="l">#</th><th>GP</th><th>PTS</th><th>PPG</th><th>High</th><th>FG%</th><th>3PM</th><th>3P%</th><th>FT%</th><th>REB</th><th>AST</th><th>STL</th><th>BLK</th><th>TO</th><th>PF</th></tr></thead>
     <tbody>${pr.map(r=>`<tr><td class="l b">${esc(r.num)}</td><td>${r.gp}</td><td class="b">${r.pts}</td><td>${avg(r.pts,r.gp)}</td><td>${r.hi}</td><td>${pct(r.m2t+r.m3t,r.a2+r.a3)}</td><td>${r.m3}</td><td>${pct(r.m3t,r.a3)}</td><td>${pct(r.ftm,r.fta)}</td><td>${r.reb}</td><td>${r.ast}</td><td>${r.stl}</td><td>${r.blk}</td><td>${r.to}</td><td>${r.pf}</td></tr>`).join('')||'<tr><td class="l mut" colspan="15">No games yet</td></tr>'}</tbody></table></div></section>`;
@@ -744,8 +771,69 @@ function pubRender(){
       ${g.box?pubQuarters(g.box,[P.team,g.opp]):''}<h3>${esc(P.team)}</h3>${pubTable(g.us)}${g.box?`<h3>${esc(g.opp)}</h3>${pubTable(g.box[1].rows)}`:''}</details>`}).join('')||'<p class="mut">No games yet.</p>'}</section>`;
   m.innerHTML=`<div class="stack">${nav}<section class="box pubHead"><h2><span><span class="chip" style="background:${esc(us)}"></span>${esc(P.team)}</span><small>${n} game${n===1?'':'s'}</small></h2>
     <div class="kv"><div>Record (W-L-T)<b>${esc(P.record)}</b></div><div>Points per game<b>${avg(pts,n)||'-'}</b></div><div>Allowed per game<b>${avg(alw,n)||'-'}</b></div></div></section>
-    ${L?liveBlock(L,false):''}${season}${games}<p class="mut" style="text-align:center">Players are shown by jersey number only. Shared by the team's scorekeeper.</p></div>`;
+    ${L?liveBlock(L,false):''}${season}${games}<p class="mut" style="text-align:center">Players are shown by jersey number only. Shared by the team's scorekeeper.</p>${staffFoot}</div>`;
 }
+// ----- staff sign-in (#staff): credentials first, then into the scorebook app connected to the team -----
+let STAFF={user:undefined,teams:null,dir:null,mode:'in',busy:false};
+const staffFoot=`<p class="staffln"><a href="#staff">For team staff: sign in</a></p>`;
+function openApp(){location.replace(location.pathname)}
+async function staffMain(){
+  STAFF.user=undefined;staffRender();
+  PAPI.onAuth(async u=>{STAFF.user=u;STAFF.teams=null;staffRender();if(u&&u.verified)await staffCheck()});
+}
+async function staffCheck(){
+  try{STAFF.teams=await PAPI.myTeams(STAFF.user.email)}catch(e){STAFF.teams=[]}
+  if(STAFF.teams.length===1||STAFF.teams.some(t=>t.id===S.cloud.teamId))return staffGo((STAFF.teams.find(t=>t.id===S.cloud.teamId)||STAFF.teams[0]).id);
+  if(!STAFF.teams.length)try{STAFF.dir=await PAPI.listCol(['directory'])}catch(e){STAFF.dir=[]}
+  staffRender();
+}
+function staffGo(teamId){
+  if(!S.cloud.config){S.cloud.config=BUILTIN_CFG;S.cloud.off=false}
+  if(S.cloud.teamId!==teamId){S.cloud.teamId=teamId;S.cloud.hashes={}}
+  S.ui.tab='score';S.ui.welcomed=true;saveLocal();openApp();
+}
+function staffRender(){
+  const m=$('#main'),u=STAFF.user,nav='<div class="pubnav"><a href="#home">← Home</a></div>';
+  document.title='Staff sign-in · Scorebook';
+  let body;
+  if(u===undefined)body='<p class="mut">Checking…</p>';
+  else if(!u)body=`<p>${STAFF.mode==='new'?'New to the scorebook? Create an account with your email; the team owner then gives you access.':'Sign in with the email the team owner added.'}</p>
+    <div class="form"><label>Email<input id="stEmail" type="email" autocomplete="username" autocapitalize="off"></label><label>Password<input id="stPw" type="password" autocomplete="${STAFF.mode==='new'?'new-password':'current-password'}"></label></div>
+    <div class="acts" style="margin-top:10px">${STAFF.mode==='new'?'<button class="pri" data-s="create">Create account</button><button data-s="mode-in">I already have an account</button>':'<button class="pri" data-s="signin">Sign in</button><button data-s="reset">Forgot password</button><button data-s="mode-new">New staff? Create account</button>'}</div>`;
+  else if(!u.verified)body=`<p>We sent a verification link to <b>${esc(u.email)}</b>. Open it (check spam too), then tap <b>I've verified</b>.</p>
+    <div class="acts"><button class="pri" data-s="verified">I've verified</button><button data-s="resend">Send the email again</button><button data-s="signout">Sign out</button></div>`;
+  else if(STAFF.teams===null)body=`<p class="mut">Signed in as ${esc(u.email)}. Opening the scorebook…</p>`;
+  else if(STAFF.teams.length>1)body=`<p>Signed in as <b>${esc(u.email)}</b>. Which team?</p><div class="dirlist">${STAFF.teams.map(t=>`<button class="dirteam" data-s="go" data-v="${esc(t.id)}"><span class="dn"><b>${esc(t.name)}</b><span class="mut">${t.owner===u.uid?'Owner':(t.viewers||[]).includes(u.email)?'View only':'Scorekeeper'}</span></span></button>`).join('')}</div>
+    <div class="acts" style="margin-top:10px"><button data-s="signout">Sign out</button></div>`;
+  else{const req=S.cloud.requested||{},d=STAFF.dir||[];
+    body=`<p class="flag" style="font-weight:600">This account (${esc(u.email)}) isn’t on a team’s staff list yet.</p>
+    ${d.length?`<p>Ask the team owner for access. They approve it in the app:</p><div class="acts"><input id="stNote" placeholder="Your name and role, e.g. Assistant coach" style="flex:1 1 100%"></div>
+      <ul class="pl">${d.map(t=>`<li class="mem"><span class="who"><span class="chip" style="background:${esc(isHex(t.color)?t.color:'#888')}"></span><b>${esc(t.name)}</b></span>${req[t.teamId]?`<span class="mut">Request sent (${req[t.teamId]==='viewer'?'view only':'scorekeeper'})</span>`:`<span class="memacts"><button data-s="request" data-v="${esc(t.teamId)}|viewer">Request view only</button><button data-s="request" data-v="${esc(t.teamId)}|scorekeeper">Request scorekeeper</button></span>`}</li>`).join('')}</ul>`:'<p>Ask the team owner to add your email.</p>'}
+    <div class="acts" style="margin-top:10px"><button data-s="recheck">Check again</button><button data-s="signout">Sign out</button><a class="btn" href="#home">Back to the homepage</a></div>`}
+  m.innerHTML=`<div class="stack">${nav}<section class="box staffbox"><h2>Staff sign-in <small>scorekeepers and coaches</small></h2>${body}</section>
+    <p class="mut" style="text-align:center">The public pages don’t need an account.</p></div>`;
+}
+document.addEventListener('click',async e=>{
+  if(!ROUTE||ROUTE.kind!=='staff')return;
+  const b=e.target.closest('[data-s]');if(!b||STAFF.busy)return;
+  const a=b.dataset.s,v=b.dataset.v,val=id=>(($('#'+id)||{}).value||'').trim();
+  STAFF.busy=true;b.disabled=true;
+  try{
+    if(a==='mode-new'||a==='mode-in'){STAFF.mode=a==='mode-new'?'new':'in';staffRender()}
+    else if(a==='signin'){if(!val('stEmail')||!val('stPw'))return toast('Type your email and password.',true);await PAPI.signIn(val('stEmail'),val('stPw'))}
+    else if(a==='create'){if(val('stPw').length<8)return toast('Use a password of at least 8 characters.',true);await PAPI.create(val('stEmail'),val('stPw'));toast('Account created. Check your email for the verification link.')}
+    else if(a==='reset'){if(!val('stEmail'))return toast('Type your email first.',true);await PAPI.reset(val('stEmail'));toast('Password reset email sent.')}
+    else if(a==='resend'){await PAPI.resend();toast('Verification email sent again.')}
+    else if(a==='verified'){const u=await PAPI.reload();STAFF.user=u;if(!u||!u.verified){toast('Not verified yet. Open the link in the email first.',true);return}staffRender();await staffCheck()}
+    else if(a==='signout'){await PAPI.signOut()}
+    else if(a==='go')staffGo(v);
+    else if(a==='recheck'){STAFF.teams=null;staffRender();await staffCheck()}
+    else if(a==='request'){const [tid,want]=v.split('|');await PAPI.set(['teams',tid,'requests',STAFF.user.uid],{email:STAFF.user.email,want,note:val('stNote').slice(0,200),at:Date.now()});
+      S.cloud.requested=Object.assign({},S.cloud.requested,{[tid]:want});saveLocal();staffRender();toast('Request sent. When the owner approves it, tap Check again.')}
+  }catch(err){toast(friendlyErr(err),true)}
+  finally{STAFF.busy=false;b.disabled=false}
+});
+document.addEventListener('keydown',e=>{if(ROUTE&&ROUTE.kind==='staff'&&e.key==='Enter'&&/stEmail|stPw/.test(e.target.id)){const b=$('[data-s=signin],[data-s=create]');if(b)b.click()}});
 document.addEventListener('toggle',e=>{if(PUB&&e.target.dataset&&e.target.dataset.g)PUBOPEN=e.target.open?+e.target.dataset.g:(PUBOPEN===+e.target.dataset.g?-1:PUBOPEN)},true);
 function softRender(){const a=document.activeElement;if(a&&/INPUT|TEXTAREA|SELECT/.test(a.tagName)&&$('#main').contains(a)){renderBoard();return}render()}
 
@@ -1582,7 +1670,7 @@ function resolveBuf(){clearTimeout(bufT);const n=buf;buf='';if(!n)return;const i
 // ================= start =================
 if(window.__scorebookAdapter)window.__sbEval=x=>eval(x); // test hook, only with the test database stand-in
 if(ROUTE)publicMain();else{render();welcome();cloudStart();}
-window.addEventListener('hashchange',()=>{if(ROUTE||/^#(teams|pub=|live=)/.test(location.hash))location.reload()});
+window.addEventListener('hashchange',()=>{if(ROUTE||/^#(staff|home|teams|pub=|live=)/.test(location.hash))location.reload()});
 if('serviceWorker' in navigator&&location.protocol==='https:'){navigator.serviceWorker.register('sw.js').catch(()=>{})}
 }
 </script>
