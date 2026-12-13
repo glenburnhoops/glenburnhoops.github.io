@@ -45,15 +45,17 @@ input,select{min-height:48px;font-size:16px;border:1px solid var(--line);border-
 .side{display:flex;align-items:center;gap:12px}
 .side.r{justify-content:flex-end;text-align:right}
 .tn{font-weight:700;font-size:18px;line-height:1.1;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
-.tf{font-size:13px;color:#a7adb8;white-space:nowrap}
-.tf b{color:#ffd166;font-weight:700}
-.pts{font-size:clamp(40px,6vw,60px);font-weight:800;line-height:1;font-variant-numeric:tabular-nums}
+.tf{font-size:13px;color:#a7adb8;white-space:nowrap;display:flex;align-items:center;gap:6px;margin-top:2px}
+.side.r .tf{justify-content:flex-end}
+.bn{background:#ffd166;color:#1a1200;font-weight:800;font-size:11px;letter-spacing:.06em;border-radius:5px;padding:1px 6px;line-height:1.5}
+.side{min-width:0}
+.pts{flex:none;font-size:clamp(40px,6vw,60px);font-weight:800;line-height:1;font-variant-numeric:tabular-nums}
 .side.us .pts{color:var(--usBright)}.side.op .pts{color:var(--oppBright)}
 .mid{display:grid;gap:6px;justify-items:center}
 .pers{display:flex;gap:4px}
 .pers button{min-height:44px;min-width:48px;padding:0 8px;background:#262a33;border-color:#383d48;color:#e6e8ec;border-radius:10px}
 .pers button.on{background:#ffd166;color:#1a1200;border-color:#ffd166}
-.poss{min-height:36px;background:transparent;color:#c9ced6;border-color:#383d48;font-size:14px;font-weight:600}
+.poss{max-width:46vw;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;min-height:36px;background:transparent;color:#c9ced6;border-color:#383d48;font-size:14px;font-weight:600}
 .undo{background:#ffd166;color:#1a1200;border-color:#ffd166;min-height:44px;max-width:220px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-size:14px}
 .tabs{display:flex;gap:4px;padding:8px max(2vw,10px);background:var(--card);border-bottom:1px solid var(--line);overflow-x:auto;position:sticky;top:0;z-index:5}
 .tabs button{border:0;background:transparent;min-height:44px;color:var(--mut)}
@@ -84,7 +86,8 @@ h2 small{font-size:13px;font-weight:500;color:var(--mut)}
 h3{font-size:16px;margin:16px 0 8px}
 .mut{color:var(--mut);font-size:14px}
 .teamsw{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-bottom:12px}
-.teamsw button{min-height:56px;font-size:18px;border-width:2px}
+.teamsw button{min-height:56px;font-size:18px;border-width:2px;display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:2;overflow:hidden;line-height:1.2;padding:6px 10px}
+@media(max-width:600px){.teamsw button{font-size:15px;min-height:50px}}
 .teamsw button.t0.on{background:var(--us);border-color:var(--us);color:var(--usInk)}
 .teamsw button.t1.on{background:var(--opp);border-color:var(--opp);color:var(--oppInk)}
 .sgrid{display:grid;gap:12px}
@@ -366,7 +369,7 @@ async function stat(code){
     const f=tot(id,k,K.PF),tf=teamPer(k,p,K.PF),s=S.settings;
     if(f>=s.out)msg=tag(id)+' has '+f+' fouls: FOULED OUT';
     else if(f>=s.warn)msg=tag(id)+' has '+f+' fouls (warning)';
-    if(tf===s.bonus)msg+=' · '+teamName(k)+' has '+tf+' team fouls: '+teamName(1-k)+' in the bonus';
+    if(tf===s.bonus)msg+=' · BONUS for '+boardName(1-k);
     toast(msg,f>=s.warn||tf>=s.bonus);
   }else toast(msg);
   save();render();
@@ -631,8 +634,8 @@ function renderBoard(){
   const g=G(),p=g.per,s=S.settings;
   const side=k=>{const tf=p>=0&&p<5?teamPer(k,p,K.PF):0;
     return `<div class="side ${k?'r op':'us'}">${k?'':`<div class="pts">${teamTot(k,K.PTS)}</div>`}<div><div class="tn">${esc(boardName(k))}${k===0?' <small style="font-weight:500;color:#a7adb8">'+esc(g.ha==='Away'?'(A)':'(H)')+'</small>':''}</div>
-      <div class="tf">Team fouls ${PER[p]||''}: ${tf}${tf>=s.bonus?' <b>· '+esc(teamName(1-k))+' in bonus</b>':''}</div></div>${k?`<div class="pts">${teamTot(k,K.PTS)}</div>`:''}</div>`};
-  const pa=g.poss===1?'◄ '+teamName(0)+' ball':g.poss===2?teamName(1)+' ball ►':'Possession arrow: not set';
+      <div class="tf"><span>Fouls ${tf}</span>${p>=0&&p<5&&teamPer(1-k,p,K.PF)>=s.bonus?'<span class="bn" title="'+esc(teamName(k))+' shoots bonus free throws">BONUS</span>':''}</div></div>${k?`<div class="pts">${teamTot(k,K.PTS)}</div>`:''}</div>`};
+  const pa=g.poss===1?'◄ '+boardName(0)+' ball':g.poss===2?boardName(1)+' ball ►':'Possession arrow: not set';
   const u=T().undo[T().undo.length-1];
   $('#board').innerHTML=side(0)+`<div class="mid"><div class="pers">${PER.map((x,i)=>`<button class="${i===p?'on':''}" data-a="per" data-v="${i}">${x}</button>`).join('')}</div>
     <div class="acts" style="flex-wrap:nowrap"><button class="poss" data-a="poss">${esc(pa)}</button><button class="undo" data-a="undo" ${u?'':'disabled'}>${u?'Undo: '+esc(u.label):'Undo'}</button></div></div>`+side(1);
@@ -803,9 +806,12 @@ function vData(){
    <section class="box"><h2>App → Excel</h2>
      <div class="acts"><button class="pri" data-a="expgame">Export this game for Excel</button><button data-a="explog">Export season Game Log (.csv)</button></div>
      <p>In Excel run <b>ImportFromApp</b> (Alt+F8) and pick either file:</p>
-     <ul><li><b>Game file</b> fills Game Detail (game info, both rosters, every period, In ticks). Then click Save Game as usual.</li>
+     <ul><li><b>Game file</b> (.csv) is a readable box score: game info at the top, then every player with game totals and each quarter. It opens in Excel, Numbers or Google Sheets. ImportFromApp uses it to fill Game Detail; then click Save Game as usual.</li>
      <li><b>Game Log CSV</b> adds any saved games that aren't in Excel's Game Log yet; games already there (same date and opponent) are skipped.</li></ul>
-     <p class="mut">Send the file to your computer with AirDrop, Mail, OneDrive or iCloud Drive from the share sheet.</p></section>
+     <p class="mut">Send the file to your computer with AirDrop, Mail, OneDrive or iCloud Drive from the share sheet.</p>
+     <h3>Add this game to Excel by hand</h3>
+     <div class="acts"><button data-a="copyrows">Copy Game Log rows</button><button data-a="exprows">Export Game Log rows (.csv)</button></div>
+     <p class="mut">One row per ${esc(teamName(0))} player, in the same column order as Excel's Game Log (Game, Date, Opponent … TO). Copy, then in Excel click the first empty cell in column A under the Game Log table and paste. The game number is the next one in the app's season (or the saved number, if you already saved it). No macro needed.</p></section>
    <section class="box"><h2>Backup</h2><p>A backup holds everything in the app: season record, roster, settings and the current game.</p>
      <div class="acts"><button class="pri" data-a="backup">Save a backup</button><button data-a="restore">Restore a backup</button></div>
      <p class="mut">Last backup: ${S.lastBackup?esc(new Date(S.lastBackup).toLocaleString()):'never'}. Save one after every game and keep it in iCloud Drive or OneDrive.</p></section>
@@ -835,20 +841,55 @@ async function shareFile(name,text,mime){
   info('Copy this file',`<p class="mut">Downloads are blocked here. Copy the text and save it as <b>${esc(name)}</b>.</p><textarea style="width:100%;height:200px">${esc(text)}</textarea>`);return false;
 }
 const safe=s=>String(s||'').replace(/[^A-Za-z0-9 _-]/g,'').trim().replace(/\s+/g,'_');
+const STATN=['In','2PA','2PM','3PA','3PM','FTA','FTM','PTS','AST','PF','REB','STL','BLK','TO'];
 function exportGame(){
-  const g=G(),s=S.settings,L=[];
-  L.push(['SCOREBOOK-APP-GAME','1'].join('\t'));
-  L.push(['INFO',g.date||'',g.loc||'',g.opp||'',g.ha||'',PER[g.per]||'All',g.poss||0,S.settings.team].join('\t'));
-  L.push(['SET',s.warn,s.out,s.bonus].join('\t'));
-  for(const k of [0,1])for(const p of sortPl(T(k).players)){const r=st(p.id,k);const vals=[];for(const row of r)for(let c=0;c<NC;c++)vals.push(c===K.PTS?ptsRow(row):row[c]);
-    L.push(['P',k,p.num,String(p.name).replace(/\t/g,' '),...vals].join('\t'))}
-  shareFile('Scorebook game '+safe(g.date)+' '+safe(g.opp||'opponent')+'.txt',L.join('\r\n')+'\r\n','text/plain');
+  const g=G(),s=S.settings,q=csvq,L=[];
+  L.push(['Scorebook game export','v2'].map(q).join(','));
+  const info=[['Date',g.date||''],['Location',g.loc||''],['Our team',teamName(0)],['Opponent',teamName(1)],['Our team is',g.ha||''],
+    ['Final score',teamName(0)+' '+teamTot(0,K.PTS)+' - '+teamTot(1,K.PTS)+' '+teamName(1)],['Current period',PER[g.per]||'All'],
+    ['Possession arrow',g.poss===1?teamName(0):g.poss===2?teamName(1):''],['Foul warning at',s.warn],['Foul-out at',s.out],['Team bonus at',s.bonus],
+    ['Saved to season',S.log.some(x=>x.date===g.date&&x.opp.toLowerCase()===String(g.opp).toLowerCase())?'Yes':'No'],['Exported',new Date().toLocaleString()]];
+  for(const [k,v] of info)L.push([k,v].map(q).join(','));
+  L.push('');
+  const H=['Side','Team','Jersey','Player','Game Qtrs','Game PTS','Game 2PM','Game 2PA','Game 3PM','Game 3PA','Game FTM','Game FTA','Game AST','Game PF','Game REB','Game STL','Game BLK','Game TO'];
+  for(const per of PER)for(const n of STATN)H.push(per+' '+n);
+  L.push(H.map(q).join(','));
+  for(const k of [0,1])for(const p of sortPl(T(k).players)){
+    const r=st(p.id,k),sum=c=>r.reduce((a,x)=>a+x[c],0);
+    const row=[k?'Opponent':'Our team',teamName(k),p.num,p.name,r.filter(x=>x[K.IN]).length,tot(p.id,k,K.PTS),sum(K.M2),sum(K.A2),sum(K.M3),sum(K.A3),sum(K.FTM),sum(K.FTA),sum(K.AST),sum(K.PF),sum(K.REB),sum(K.STL),sum(K.BLK),sum(K.TO)];
+    for(const x of r)for(let c=0;c<NC;c++)row.push(c===K.PTS?ptsRow(x):x[c]);
+    L.push(row.map(q).join(','));
+  }
+  shareFile('Scorebook game '+safe(g.date)+' '+safe(teamName(0))+' vs '+safe(teamName(1))+'.csv','﻿'+L.join('\r\n')+'\r\n','text/csv');
 }
 const csvq=v=>{v=String(v??'');return /[",\r\n]/.test(v)?'"'+v.replace(/"/g,'""')+'"':v};
+const LOGH=['Game','Date','Opponent','H/A','Team Pts','Opp Pts','Result','Jersey','Player','Qtrs','Played','2PA','2PM','3PA','3PM','FTA','FTM','PTS','AST','PF','REB','STL','BLK','TO'];
+function currentLogRows(){
+  const g=G(),saved=S.log.find(x=>x.date===g.date&&x.opp.toLowerCase()===String(g.opp).toLowerCase());
+  const n=saved?saved.game:S.log.reduce((m,x)=>Math.max(m,x.game),0)+1,tp=teamTot(0,K.PTS),op=teamTot(1,K.PTS),res=tp>op?'W':tp<op?'L':'T';
+  return sortPl(T(0).players).map(p=>{const r=st(p.id,0),sm=c=>r.reduce((a,x)=>a+x[c],0),q=r.filter(x=>x[K.IN]).length;
+    return [n,g.date,g.opp,g.ha,tp,op,res,p.num,p.name,q,q>0?1:0,sm(K.A2),sm(K.M2),sm(K.A3),sm(K.M3),sm(K.FTA),sm(K.FTM),tot(p.id,0,K.PTS),sm(K.AST),sm(K.PF),sm(K.REB),sm(K.STL),sm(K.BLK),sm(K.TO)]});
+}
+function gameRowsReady(){
+  const g=G();
+  if(!T(0).players.length)return toast('No players on '+teamName(0)+"'s roster yet.",true),false;
+  if(!g.date||!g.opp)return toast('Enter the date and opponent on the Game Setup tab first.',true),false;
+  return true;
+}
+function exportGameRows(){
+  if(!gameRowsReady())return;
+  const L=[LOGH.join(',')];for(const r of currentLogRows())L.push(r.map(csvq).join(','));
+  shareFile('Game Log rows '+safe(G().date)+' '+safe(teamName(0))+' vs '+safe(teamName(1))+'.csv','﻿'+L.join('\r\n')+'\r\n','text/csv');
+}
+async function copyGameRows(){
+  if(!gameRowsReady())return;
+  const rows=currentLogRows(),txt=rows.map(r=>r.map(v=>String(v).replace(/[\t\r\n]/g,' ')).join('\t')).join('\r\n');
+  try{await navigator.clipboard.writeText(txt);toast(rows.length+' Game Log rows copied. In Excel, click the first empty row under the Game Log table (column A) and paste.')}
+  catch(e){info('Copy these rows',`<p class="mut">Copying isn't allowed here. Select all of this text, copy it, then paste it into the first empty row under Excel's Game Log table.</p><textarea style="width:100%;height:200px" readonly>${esc(txt)}</textarea>`)}
+}
 function exportLog(){
   if(!S.log.length)return toast('No saved games to export.',true);
-  const H=['Game','Date','Opponent','H/A','Team Pts','Opp Pts','Result','Jersey','Player','Qtrs','Played','2PA','2PM','3PA','3PM','FTA','FTM','PTS','AST','PF','REB','STL','BLK','TO'];
-  const L=[H.join(',')];
+  const L=[LOGH.join(',')];
   for(const g of S.log.slice().sort((a,b)=>a.game-b.game))for(const l of g.lines)L.push([g.game,g.date,g.opp,g.ha,g.tp,g.op,result(g),l.num,l.name,l.qtrs,l.qtrs>0?1:0,l.a2??'',l.m2,l.a3??'',l.m3,l.fta,l.ftm,2*l.m2+3*l.m3+l.ftm,l.ast,l.pf,l.reb,l.stl,l.blk,l.to].map(csvq).join(','));
   shareFile('Scorebook Game Log '+today()+'.csv','﻿'+L.join('\r\n')+'\r\n','text/csv');
 }
@@ -983,6 +1024,8 @@ document.addEventListener('click',e=>{
     case 'impx':$('#fileX').click();break;
     case 'expgame':exportGame();break;
     case 'explog':exportLog();break;
+    case 'exprows':exportGameRows();break;
+    case 'copyrows':copyGameRows();break;
     case 'backup':backup();break;
     case 'restore':$('#fileJ').click();break;
     case 'reset':(async()=>{if(await ask('Erase all app data','This deletes the season record, rosters and current game from this device. Save a backup first. Continue?','Erase everything','Cancel',true)){S=fresh();save();render();toast('App data erased.');welcome()}})();break;
