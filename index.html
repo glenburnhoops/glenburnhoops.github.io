@@ -332,9 +332,16 @@ const hsh=s=>{let h=5381;for(let i=0;i<s.length;i++)h=((h<<5)+h+s.charCodeAt(i))
 const oppKey=name=>String(name).toLowerCase().replace(/[^a-z0-9]+/g,'-').replace(/^-+|-+$/g,'')||'opponent';
 const newGameId=()=>'g'+Date.now().toString(36)+Math.random().toString(36).slice(2,6);
 for(const x of S.log)if(!x.id)x.id=newGameId();
+// This team's Firebase project, built in so devices only need to sign in. Not a secret: the
+// security rules and the sign-in protect the data. Another school can paste its own on the Data tab.
+const BUILTIN_CFG={apiKey:"AIzaSyCzmU8mgWNzJbo5iHqN2kNEpKpJMEi4rys",authDomain:"basketball-scorebook-5ef01.firebaseapp.com",projectId:"basketball-scorebook-5ef01",storageBucket:"basketball-scorebook-5ef01.firebasestorage.app",messagingSenderId:"366960747917",appId:"1:366960747917:web:cd86a9a38bf3296b0fc9c4"};
+if(!S.cloud.config&&!S.cloud.off)S.cloud.config=BUILTIN_CFG;
+const sameCfg=(a,b)=>!!a&&!!b&&a.projectId===b.projectId&&a.apiKey===b.apiKey;
 function parseConfig(txt){
   const c={};const re=/["']?(apiKey|authDomain|projectId|storageBucket|messagingSenderId|appId|measurementId)["']?\s*:\s*["']([^"']+)["']/g;let m;
-  while((m=re.exec(String(txt))))c[m[1]]=m[2];
+  const clean=v=>v.trim().replace(/^\[([^\]]*)\]\([^)]*\)$/,'$1').replace(/^<(.*)>$/,'$1').replace(/^https?:\/\//i,'').replace(/\/+$/,'').trim();
+  txt=String(txt).replace(/[\u201c\u201d]/g,'"').replace(/[\u2018\u2019]/g,"'");
+  while((m=re.exec(txt)))c[m[1]]=clean(m[2]);
   return c.apiKey&&c.projectId&&c.appId&&c.authDomain?c:null;
 }
 async function firebaseAdapter(cfg){
@@ -479,12 +486,18 @@ function startWatch(){
 function stopWatch(){if(CL.watchUnsub){try{CL.watchUnsub()}catch(e){}CL.watchUnsub=null}if(VIEW&&VIEW.kind==='watch')VIEW=null}
 function hydrate(g){g=clone(g);g.t=g.t.map(x=>Object.assign(newTeam([]),x,{undo:[]}));return g}
 async function cloudAction(a,v){
+  if(CL.busy)return;CL.busy=true;
+  for(const b of document.querySelectorAll('[data-a^="cl-"]'))b.disabled=true;
+  try{await cloudAction1(a,v)}finally{CL.busy=false;for(const b of document.querySelectorAll('[data-a^="cl-"]'))b.disabled=false}
+}
+async function cloudAction1(a,v){
   const api=CL.api,val=id=>(($('#'+id)||{}).value||'').trim();
   try{
     if(a==='cl-savecfg'){const c=parseConfig(val('clCfg'));if(!c)return toast('Paste the whole firebaseConfig block from Firebase (it has apiKey, authDomain, projectId and appId).',true);
-      S.cloud.config=c;S.cloud.teamId=null;S.cloud.hashes={};saveLocal();toast('Firebase settings saved. Reloading…');setTimeout(()=>location.reload(),600);return}
-    if(a==='cl-forget'){if(!await ask('Remove cloud settings','Disconnect this device from Firebase? Everything stays saved on this device.','Remove'))return;
-      S.cloud={config:null,teamId:null,live:S.cloud.live,hashes:{}};saveLocal();location.reload();return}
+      S.cloud.config=c;S.cloud.off=false;S.cloud.teamId=null;S.cloud.hashes={};saveLocal();toast('Firebase settings saved. Reloading…');setTimeout(()=>location.reload(),600);return}
+    if(a==='cl-forget'){if(!await ask('Turn off cloud sync','Turn off cloud sync on this device? Everything stays saved on this device, and nothing online is deleted. You can turn it back on here any time.','Turn off'))return;
+      S.cloud={config:null,off:true,teamId:null,live:false,hashes:{}};saveLocal();location.reload();return}
+    if(a==='cl-on'){S.cloud.config=BUILTIN_CFG;S.cloud.off=false;S.cloud.teamId=null;S.cloud.hashes={};saveLocal();location.reload();return}
     if(a==='cl-retry'){CL.api=null;return cloudStart()}
     if(a==='cl-signin'){await api.signIn(val('clEmail'),val('clPw'));return}
     if(a==='cl-create'){if(val('clPw').length<8)return toast('Use a password of at least 8 characters.',true);await api.create(val('clEmail'),val('clPw'));toast('Account created. Check your email for the verification link.');return}
@@ -494,6 +507,11 @@ async function cloudAction(a,v){
     if(a==='cl-signout'){cloudStop();await api.signOut();return}
     if(a==='cl-create-team'){
       if(!S.settings.team)return toast('Give your team a name on the Game Setup tab first.',true);
+      let mine=[];try{mine=await api.myTeams(CL.user.email)}catch(e){}
+      if(mine.length){const t=mine.find(x=>x.owner===CL.user.uid)||mine[0];
+        const r=await ask('Team space already exists','You already belong to <b>'+esc(t.name)+'</b>'+(mine.length>1?' and '+(mine.length-1)+' other team space'+(mine.length>2?'s':''):'')+'. Join it instead? Anything on this device that isn\'t in it yet is added to it. Make a second team space only for a different team (for example JV).','Join '+esc(t.name),'Make a second one');
+        if(r){S.cloud.teamId=t.id;S.cloud.hashes={};saveLocal();cloudConnect();return}
+        if(!await ask('Make a second team space','Make a separate team space for '+esc(S.settings.team)+'? Coaches will see both on their Join list.','Make it','Cancel',true))return}
       const id=api.newId();
       await api.set(['teams',id],{name:S.settings.team,owner:CL.user.uid,members:[CL.user.email],json:teamBody(),updatedAt:Date.now(),by:DEVICE});
       S.cloud.teamId=id;S.cloud.hashes={team:hsh(S.settings.team+'|'+teamBody())};saveLocal();cloudConnect();toast('Team space created. This device\'s season, rosters and opponents are uploading.');return}
@@ -516,11 +534,13 @@ function friendlyErr(e){const c=e&&e.code||'';return({'auth/invalid-credential':
 function cloudBox(){
   const c=S.cloud,st=CL.state,u=CL.user;
   const head='<h2>Cloud sync <small>Firebase</small></h2>';
-  if(!c.config)return `<section class="box">${head}<p>Keep the season, full box scores, rosters and saved opponents online, the same on every signed-in device, and let coaches watch the live game.</p>
-    <p class="mut">Set up a free Firebase project first (steps in README.txt, section 7). Then paste the <b>firebaseConfig</b> block from Firebase here:</p>
+  if(!c.config)return `<section class="box">${head}<p>Cloud sync is off on this device. Turn it on to keep the season, full box scores, rosters and saved opponents the same on every signed-in device, and to watch the live game.</p>
+    <div class="acts"><button class="pri" data-a="cl-on">Turn on cloud sync</button></div>
+    <details style="margin-top:10px"><summary class="mut">Use a different Firebase project (other schools)</summary>
+    <p class="mut">Set up a free Firebase project (README.txt, section 7), then paste its <b>firebaseConfig</b> block here:</p>
     <textarea id="clCfg" rows="5" style="width:100%;font:13px ui-monospace,monospace;border:1px solid var(--line);border-radius:10px;padding:8px;background:var(--bg)" placeholder="const firebaseConfig = { apiKey: &quot;…&quot;, authDomain: &quot;…&quot;, projectId: &quot;…&quot;, appId: &quot;…&quot; };"></textarea>
-    <div class="acts" style="margin-top:8px"><button class="pri" data-a="cl-savecfg">Save Firebase settings</button></div></section>`;
-  const forget='<button data-a="cl-forget">Remove cloud settings</button>';
+    <div class="acts" style="margin-top:8px"><button data-a="cl-savecfg">Save Firebase settings</button></div></details></section>`;
+  const forget='<button data-a="cl-forget">Turn off cloud sync on this device</button>';
   if(st==='loading'||st==='off')return `<section class="box">${head}<p class="mut">Connecting to Firebase…</p></section>`;
   if(st==='unavailable')return `<section class="box">${head}<p class="flag">Cloud sync isn't available right now.</p><p class="mut">${esc(CL.err)}</p><div class="acts"><button class="pri" data-a="cl-retry">Try again</button>${forget}</div></section>`;
   if(st==='signedout')return `<section class="box">${head}<p>Sign in with the email your team space owner added. New here? Type your email and a password, then <b>Create account</b>.</p>
