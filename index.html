@@ -220,6 +220,7 @@ a.btn{display:inline-flex;align-items:center;justify-content:center;min-height:4
 .reqbadge{display:inline-block;min-width:20px;padding:0 6px;border-radius:10px;background:#e03131;color:#fff;font-size:12px;font-weight:800;line-height:20px;text-align:center;vertical-align:1px}
 .homepg .hero{text-align:center;padding:28px 18px}.homepg h1{font-size:30px;margin:0 0 12px}.homepg .hero p{font-size:17px;max-width:640px;margin:0 auto 10px;line-height:1.5}
 .homepg .hero .acts{justify-content:center;margin-top:16px}a.btn.big{min-height:56px;font-size:19px;padding:0 34px}
+.staffhint{display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap}
 .staffln{text-align:center;font-size:13px;margin:4px 0 0}.staffln a{color:var(--mut)}
 .staffbox{max-width:560px;margin:0 auto;width:100%}button.dirteam{font:inherit;text-align:left;cursor:pointer;width:100%}
 .pubnav{display:flex;gap:16px;font-weight:600}.pubnav a{color:inherit}
@@ -332,7 +333,7 @@ function fresh(){
 }
 let S;
 const ORIG_THEME=document.documentElement.dataset.theme;
-// Does this device already keep a scorebook? Then the plain address opens the app; otherwise visitors get the public homepage.
+// Does this device already keep a scorebook? Then the homepage also offers staff a button straight into the app (#app).
 const HAD_DATA=(()=>{try{const r=JSON.parse(localStorage.getItem(KEY));return !!r&&!!((r.settings&&r.settings.team)||(r.log&&r.log.length)||(r.cloud&&r.cloud.teamId)||(r.roster&&r.roster.length)||(r.g&&r.g.t&&r.g.t[0].players.length))}catch(e){return false}})();
 try{S=JSON.parse(localStorage.getItem(KEY))}catch(e){S=null}
 if(!S||!S.g||!S.settings)S=fresh();
@@ -657,7 +658,7 @@ function cloudBox(){
 window.addEventListener('online',()=>{if(S.cloud.config&&!CL.api)cloudStart();else schedulePush();showSaved();if(S.ui.tab==='data')render()});
 window.addEventListener('offline',()=>{showSaved();if(S.ui.tab==='data')render()});
 // Public pages: #teams (all listed teams), #pub=ID (a team's page), #live=ID (its live game). No sign-in, nothing saved.
-const ROUTE=(h=>{let m;if(h===''||h==='#')return HAD_DATA?null:{kind:'home'};if(/^#app$/.test(h))return null;if(/^#staff$/.test(h))return{kind:'staff'};if(/^#home$/.test(h))return{kind:'home'};if(/^#teams$/.test(h))return{kind:'teams'};if((m=h.match(/^#(pub|live)=([A-Za-z0-9]{10,40})$/)))return{kind:m[1],id:m[2]};return null})(location.hash);
+const ROUTE=(h=>{let m;if(h===''||h==='#')return{kind:'home'};if(/^#app$/.test(h))return null;if(/^#staff$/.test(h))return{kind:'staff'};if(/^#home$/.test(h))return{kind:'home'};if(/^#teams$/.test(h))return{kind:'teams'};if((m=h.match(/^#(pub|live)=([A-Za-z0-9]{10,40})$/)))return{kind:m[1],id:m[2]};return null})(location.hash);
 const PUB=ROUTE&&ROUTE.id||null;
 // ================= roles and the public team page =================
 const role=()=>!CL.user?'none':CL.owner===CL.user.uid?'owner':CL.viewers.includes(CL.user.email)?'viewer':'scorekeeper';
@@ -692,24 +693,26 @@ async function pubDelete(id){if(!id)return;for(const c of ['public','publicLive'
 
 // ----- the public page itself (opened from a #pub= link; read only, saves nothing on the device) -----
 let PUBS=null,PUBL=null,PUBERR='',PUBOPEN=-1,DIR=null,PAPI=null,SITE=null;
+const staffHint=()=>HAD_DATA?`<section class="box staffhint"><span>This device keeps a scorebook.</span><a class="btn pri" href="#app">Open the scorebook \u2192</a></section>`:'';
 const SITE_DEFAULT={title:'Welcome',message:'Follow our basketball teams: season records, stats and live games.'};
 const dirLive=t=>!!t.live&&Date.now()-t.updatedAt<5*3600e3;
 function homeRender(){
-  const m=$('#main');if(SITE===null||DIR===null){m.innerHTML='<section class="box"><p class="mut">Loading\u2026</p></section>';return}
+  const m=$('#main');if(SITE===null||DIR===null){m.innerHTML=`<div class="stack homepg">${staffHint()}<section class="box"><p class="mut">${navigator.onLine?'Loading\u2026':'No internet connection. The public pages need the internet; the scorebook works offline.'}</p></section></div>`;return}
   const title=(SITE.title||'').trim()||SITE_DEFAULT.title,msg=(SITE.message||'').trim()||SITE_DEFAULT.message;
   const teams=Object.entries(DIR).map(([id,d])=>Object.assign({id},d)),live=teams.filter(dirLive).sort((a,b)=>String(a.name).localeCompare(String(b.name)));
   document.title=title;
   m.innerHTML=`<div class="stack homepg"><section class="box hero"><h1>${esc(title)}</h1>${msg.split(/\n{2,}/).map(p=>`<p>${esc(p).replace(/\n/g,'<br>')}</p>`).join('')}
       <div class="acts"><a class="btn pri big" href="#teams">Teams \u2192</a></div></section>
+    ${staffHint()}
     ${live.length?`<section class="box"><h2><span><span class="livedot"></span>Live now</span></h2><div class="dirlist">${live.map(t=>`<a class="dirteam" href="#live=${esc(t.id)}" style="--tc:${esc(isHex(t.color)?t.color:'#888')}"><span class="chip" style="background:${esc(isHex(t.color)?t.color:'#888')}"></span><span class="dn"><b>${esc(t.name)}</b><span class="mut">Follow the game live</span></span><span class="livebadge"><span class="livedot"></span>LIVE</span></a>`).join('')}</div></section>`:''}
     <p class="mut" style="text-align:center">${teams.length} team${teams.length===1?'':'s'} \u00b7 players are shown by jersey number only</p>${staffFoot}</div>`;
 }
 const pubMsg=(h,t)=>`<section class="box"><h2>${h}</h2><p>${t}</p><div class="acts"><a class="btn" href="#teams">All teams</a></div></section>`;
 async function publicMain(){
   document.body.classList.add('public');
-  const m=$('#main');m.innerHTML='<section class="box"><p class="mut">Loading…</p></section>';
+  const m=$('#main');m.innerHTML=`<div class="stack">${ROUTE.kind==='home'?staffHint():''}<section class="box"><p class="mut">Loading\u2026</p></section></div>`;
   try{PAPI=await (window.__scorebookAdapter||firebaseAdapter)(S.cloud.config||BUILTIN_CFG)}
-  catch(e){m.innerHTML='<section class="box"><h2>No connection</h2><p>This page needs the internet. Check the connection and reload.</p></section>';return}
+  catch(e){m.innerHTML=`<div class="stack">${staffHint()}<section class="box"><h2>No connection</h2><p>This page needs the internet. Check the connection and reload.${HAD_DATA?' The scorebook itself works offline.':''}</p></section></div>`;return}
   if(ROUTE.kind==='staff')return staffMain();
   if(ROUTE.kind==='teams'||ROUTE.kind==='home'){
     const draw=()=>ROUTE.kind==='home'?homeRender():dirRender();
@@ -778,7 +781,7 @@ function pubRender(){
 // ----- staff sign-in (#staff): credentials first, then into the scorebook app connected to the team -----
 let STAFF={user:undefined,teams:null,dir:null,mode:'in',busy:false};
 const staffFoot=`<p class="staffln"><a href="#staff">For team staff: sign in</a></p>`;
-function openApp(){location.replace(location.pathname)}
+function openApp(){location.replace(location.pathname+'#app')}
 async function staffMain(){
   STAFF.user=undefined;staffRender();
   PAPI.onAuth(async u=>{STAFF.user=u;STAFF.teams=null;staffRender();if(u&&u.verified)await staffCheck()});
