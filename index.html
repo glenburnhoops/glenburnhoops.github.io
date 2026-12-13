@@ -1,0 +1,850 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>Scorebook</title>
+<meta name="claude:search" content="An offline basketball scorebook app for iPad: one-tap stat buttons for both teams, on-court lineup, bench, substitutions and rotation, quarter-by-quarter box score, season stats and game log. Imports and exports Excel scorebook data. Charcoal scoreboard header with orange home and red opponent colours.">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-title" content="Scorebook">
+<meta name="theme-color" content="#15171c">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="apple-touch-icon" href="apple-touch-icon.png">
+<link rel="icon" href="icon-192.png">
+<style>
+/* VOICE: a scorer's-table instrument: loud numbers, big targets, nothing decorative.
+   IDEA: the arena scoreboard over the paper scorebook.
+   PICTURE: the live scoring panel itself; the scoreboard strip carries the game state.
+   COLOUR and TYPE: charcoal board, Glenburn orange, opponent red, white sheet; system UI type, tabular numbers.
+   LAYOUT: board on top, tabs, then court + stat pad left and bench/subs right; stacks in portrait. */
+:root{color-scheme:light;--bg:#eef0f3;--card:#fff;--ink:#15171c;--mut:#5b626e;--line:#dde1e7;--accbg:#fff0e6;--in:#0b62c4;--inbg:#e6f0fd;--out:#c42b2b;--outbg:#fde9e9;--ok:#1f7a3a;--us:#d9480f;--opp:#a51d1d;--acc:var(--us);--board:#15171c}
+@media (prefers-color-scheme:dark){:root:not([data-theme=light]){color-scheme:dark;--bg:#0d0f13;--card:#171a20;--ink:#eef0f4;--mut:#9aa1ad;--line:#2a2f38;--accbg:#3a2213;--in:#5aa9ff;--inbg:#13263d;--out:#ff6b6b;--outbg:#3b1717;--ok:#58c27d}}
+:root[data-theme=dark]{color-scheme:dark;--bg:#0d0f13;--card:#171a20;--ink:#eef0f4;--mut:#9aa1ad;--line:#2a2f38;--accbg:#3a2213;--in:#5aa9ff;--inbg:#13263d;--out:#ff6b6b;--outbg:#3b1717;--ok:#58c27d}
+body.opp{--acc:var(--opp);--accbg:#fbe7e7}
+@media (prefers-color-scheme:dark){:root:not([data-theme=light]) body.opp{--accbg:#3a1515}}
+:root[data-theme=dark] body.opp{--accbg:#3a1515}
+*{box-sizing:border-box;min-width:0}
+html{-webkit-text-size-adjust:100%}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.4 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;overflow-x:clip;padding:env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left);-webkit-tap-highlight-color:transparent}
+button,select,input{font:inherit;color:inherit}
+button{touch-action:manipulation;cursor:pointer;border:1px solid var(--line);background:var(--card);border-radius:12px;min-height:48px;padding:0 14px;font-weight:650;user-select:none;-webkit-user-select:none}
+button:active{transform:scale(.97)}
+button:disabled{opacity:.4}
+button:focus-visible,input:focus-visible,select:focus-visible{outline:3px solid var(--acc);outline-offset:2px}
+input,select{min-height:48px;font-size:16px;border:1px solid var(--line);border-radius:10px;padding:0 12px;background:var(--bg)}
+.n{font-variant-numeric:tabular-nums}
+.scroll{overflow-x:auto}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+</style>
+</head>
+<body>
+<style>
+.board{background:var(--board);color:#f3f4f6;display:grid;grid-template-columns:minmax(0,1fr) auto minmax(0,1fr);gap:8px 14px;align-items:center;padding:10px max(2vw,10px)}
+.side{display:flex;align-items:center;gap:12px}
+.side.r{justify-content:flex-end;text-align:right}
+.tn{font-weight:700;font-size:18px;line-height:1.1;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.tf{font-size:13px;color:#a7adb8;white-space:nowrap}
+.tf b{color:#ffd166;font-weight:700}
+.pts{font-size:clamp(40px,6vw,60px);font-weight:800;line-height:1;font-variant-numeric:tabular-nums}
+.side.us .pts{color:#ff8a3d}.side.op .pts{color:#ff6b6b}
+.mid{display:grid;gap:6px;justify-items:center}
+.pers{display:flex;gap:4px}
+.pers button{min-height:44px;min-width:48px;padding:0 8px;background:#262a33;border-color:#383d48;color:#e6e8ec;border-radius:10px}
+.pers button.on{background:#ffd166;color:#1a1200;border-color:#ffd166}
+.poss{min-height:36px;background:transparent;color:#c9ced6;border-color:#383d48;font-size:14px;font-weight:600}
+.undo{background:#ffd166;color:#1a1200;border-color:#ffd166;min-height:44px;max-width:220px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-size:14px}
+.tabs{display:flex;gap:4px;padding:8px max(2vw,10px);background:var(--card);border-bottom:1px solid var(--line);overflow-x:auto;position:sticky;top:0;z-index:5}
+.tabs button{border:0;background:transparent;min-height:44px;color:var(--mut)}
+.tabs button.on{background:var(--ink);color:var(--card)}
+.tabs .sp{flex:1}
+.tabs .st{font-size:13px;color:var(--mut);align-self:center;white-space:nowrap}
+@media(max-width:700px){.board{grid-template-columns:1fr 1fr}.mid{grid-column:1/-1;grid-row:2}.pts{font-size:42px}}
+</style>
+<header class="board" id="board"></header>
+<nav class="tabs" id="tabs">
+  <button data-a="tab" data-v="score">Score</button>
+  <button data-a="tab" data-v="game">Game</button>
+  <button data-a="tab" data-v="summary">Summary</button>
+  <button data-a="tab" data-v="season">Season</button>
+  <button data-a="tab" data-v="data">Data</button>
+  <span class="sp"></span><span class="st" id="saved"></span>
+</nav>
+
+<style>
+main{padding:12px max(2vw,10px) 90px;max-width:1500px;margin:auto}
+.box{background:var(--card);border:1px solid var(--line);border-radius:16px;padding:14px}
+h2{font-size:18px;margin:0 0 10px;display:flex;align-items:baseline;justify-content:space-between;gap:8px;flex-wrap:wrap}
+h2 small{font-size:13px;font-weight:500;color:var(--mut)}
+h3{font-size:16px;margin:16px 0 8px}
+.mut{color:var(--mut);font-size:14px}
+.teamsw{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-bottom:12px}
+.teamsw button{min-height:56px;font-size:18px;border-width:2px}
+.teamsw button.t0.on{background:var(--us);border-color:var(--us);color:#fff}
+.teamsw button.t1.on{background:var(--opp);border-color:var(--opp);color:#fff}
+.sgrid{display:grid;gap:12px}
+@media(min-width:980px){.sgrid{grid-template-columns:minmax(0,1fr) 360px;grid-template-rows:auto 1fr;align-items:start}.sgrid .side2{grid-row:1/span 2;grid-column:2}}
+.court{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:8px}
+@media(max-width:620px){.court{grid-template-columns:repeat(3,minmax(0,1fr))}}
+.card{position:relative;border:2px solid var(--line);border-radius:14px;padding:10px 8px 8px;background:var(--card);cursor:pointer;min-height:112px;display:grid;align-content:start;gap:2px;text-align:center;user-select:none;-webkit-user-select:none;touch-action:manipulation}
+.card .j{font-size:34px;font-weight:800;line-height:1;font-variant-numeric:tabular-nums}
+.card .nm{font-weight:650;font-size:15px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.card .ln{font-size:13px;color:var(--mut)}
+.card.sel{border-color:var(--acc);background:var(--accbg)}
+.card.po{background:var(--outbg);border-color:var(--out)}
+.card.pend{opacity:.55}
+.card.empty{display:grid;place-items:center;color:var(--mut);font-size:13px;cursor:default;border-style:dashed}
+.card .ob{margin-top:6px;min-height:40px;border-color:var(--out);color:var(--out);font-size:14px}
+.card .ob.on{background:var(--out);color:#fff}
+.fw{color:#b07800;font-weight:700}.fo{color:var(--out);font-weight:800}
+.selp{display:flex;align-items:baseline;gap:10px;flex-wrap:wrap;margin:2px 0 10px}
+.selp .big{font-size:26px;font-weight:800}
+.pad{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:8px}
+.pad button{min-height:74px;font-size:18px;position:relative;line-height:1.15}
+.pad button.mk{background:var(--acc);border-color:var(--acc);color:#fff}
+.pad button.ms{border:2px solid var(--acc);color:var(--acc)}
+.pad button kbd{position:absolute;top:5px;right:7px;font:600 11px system-ui;opacity:.55}
+@media(max-width:620px){.pad button{min-height:62px;font-size:16px}}
+</style>
+<main id="main"></main>
+
+<style>
+.row{display:flex;align-items:center;gap:8px;padding:6px 8px;border-radius:12px;border:2px solid transparent;cursor:pointer;touch-action:manipulation}
+.row+.row{margin-top:4px}
+.row .j{font-size:22px;font-weight:800;width:40px;text-align:center;font-variant-numeric:tabular-nums}
+.row .nm{flex:1;font-weight:650;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.row .nm small{display:block;font-weight:400;color:var(--mut);font-size:13px}
+.row.sel{border-color:var(--acc);background:var(--accbg)}
+.row.pi{background:var(--inbg)}
+.row.pend{opacity:.55}
+.row .ib{border-color:var(--in);color:var(--in);min-width:64px}
+.row .ib.on{background:var(--in);color:#fff}
+.row .ar{min-width:44px;padding:0;font-size:18px}
+.nx{font-size:11px;font-weight:700;color:var(--in);border:1px solid var(--in);border-radius:99px;padding:0 6px;margin-left:6px;vertical-align:2px}
+.pl{list-style:none;margin:0 0 10px;padding:0}
+.pl li{display:flex;align-items:center;gap:8px;padding:6px 0;border-bottom:1px solid var(--line);font-size:15px}
+.pl li span{flex:1}
+.o{color:var(--out)}.i{color:var(--in)}
+.acts{display:flex;gap:8px;flex-wrap:wrap}
+.acts>*{flex:1 1 auto}
+.pri{background:var(--ink);color:var(--card);border-color:var(--ink)}
+.acc{background:var(--acc);color:#fff;border-color:var(--acc)}
+.tog{display:flex;align-items:center;gap:10px;font-size:15px;min-height:44px;cursor:pointer}
+.tog input{width:26px;height:26px;min-height:0}
+.hist{list-style:none;margin:0;padding:0;font-size:14px;max-height:260px;overflow:auto}
+.hist li{padding:6px 0;border-bottom:1px solid var(--line)}
+.hist time{color:var(--mut);margin-right:6px}
+.stack{display:grid;gap:12px}
+</style>
+
+<style>
+table{border-collapse:collapse;width:100%;font-size:14px;white-space:nowrap}
+th,td{padding:8px 7px;text-align:right;border-bottom:1px solid var(--line);font-variant-numeric:tabular-nums}
+th{font-size:12px;color:var(--mut);font-weight:650;background:var(--card)}
+th.l,td.l{text-align:left}
+tfoot td{font-weight:700;border-top:2px solid var(--ink)}
+td.b{font-weight:800}
+.ed td button{min-height:44px;min-width:44px;padding:0 6px;font-variant-numeric:tabular-nums;font-weight:700}
+.ed td.lock button{opacity:.5}
+.ed.minus td button{border-color:var(--out);color:var(--out)}
+.grid2{display:grid;gap:12px}
+@media(min-width:900px){.grid2{grid-template-columns:1fr 1fr}}
+.form{display:grid;grid-template-columns:repeat(auto-fit,minmax(170px,1fr));gap:10px}
+.form label{display:grid;gap:4px;font-size:13px;color:var(--mut)}
+.seg{display:flex;gap:4px;flex-wrap:wrap}
+.seg button{min-height:44px}
+.seg button.on{background:var(--ink);color:var(--card)}
+.rost td input{min-height:44px;width:100%}
+.flag{color:var(--out);font-weight:700}
+.okc{color:var(--ok);font-weight:700}
+.kv{display:flex;flex-wrap:wrap;gap:6px 22px;margin:6px 0 12px}
+.kv div b{font-size:26px;display:block;font-variant-numeric:tabular-nums}
+details{border-bottom:1px solid var(--line);padding:8px 0}
+summary{cursor:pointer;font-weight:650;min-height:44px;display:flex;align-items:center;gap:10px;flex-wrap:wrap}
+.wl{font-weight:800;border-radius:6px;padding:0 8px}
+.wl.W{background:#dff3e5;color:#16602d}.wl.L{background:#fde4e4;color:#8f1d1d}.wl.T{background:#eee;color:#444}
+</style>
+
+<style>
+.modal{position:fixed;inset:0;background:rgb(0 0 0 / .5);display:none;align-items:center;justify-content:center;z-index:50;padding:16px}
+.modal.on{display:flex}
+.dlg{background:var(--card);border-radius:18px;padding:18px;width:min(560px,100%);max-height:90vh;overflow:auto;box-shadow:0 20px 60px rgb(0 0 0 / .35)}
+.dlg h3{margin:0 0 6px;font-size:20px}
+.dlg p{margin:6px 0 12px}
+.choices{display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:8px;margin:12px 0}
+.choices button{min-height:64px;font-size:17px}
+.toast{position:fixed;left:50%;bottom:calc(16px + env(safe-area-inset-bottom));transform:translateX(-50%);background:var(--board);color:#fff;padding:12px 18px;border-radius:12px;font-weight:650;max-width:min(92vw,620px);z-index:60;opacity:0;transition:opacity .2s;pointer-events:none;text-align:center}
+.toast.on{opacity:1}
+.toast.bad{background:#a51d1d}
+</style>
+<div class="modal" id="modal" role="dialog" aria-modal="true"><div class="dlg" id="dlg"></div></div>
+<div class="toast" id="toast" role="status" aria-live="polite"></div>
+<input type="file" id="fileX" accept=".xlsm,.xlsx,application/vnd.ms-excel.sheet.macroEnabled.12,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet" hidden>
+<input type="file" id="fileJ" accept=".json,application/json" hidden>
+
+<script>
+{
+// ================= constants =================
+const KEY='scorebook-app-v1';
+const PER=['Q1','Q2','Q3','Q4','OT'];
+const K={IN:0,A2:1,M2:2,A3:3,M3:4,FTA:5,FTM:6,PTS:7,AST:8,PF:9,REB:10,STL:11,BLK:12,TO:13};
+const NC=14;
+// stat buttons: id, label, key, kind
+const PAD=[
+ ['2m','2PT<br>Made','q','mk'],['2x','2PT<br>Miss','w','ms'],['3m','3PT<br>Made','e','mk'],['3x','3PT<br>Miss','r','ms'],
+ ['fm','FT<br>Make','a','mk'],['fx','FT<br>Miss','s','ms'],['reb','Rebound','d',''],['pf','Foul','f',''],
+ ['ast','Assist','z',''],['stl','Steal','x',''],['blk','Block','c',''],['to','Turnover','v','']];
+const LBL={'2m':'2PT made','2x':'2PT missed','3m':'3PT made','3x':'3PT missed','fm':'FT made','fx':'FT missed',reb:'Rebound',pf:'Foul',ast:'Assist',stl:'Steal',blk:'Block',to:'Turnover'};
+const $=q=>document.querySelector(q);
+const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const clone=o=>JSON.parse(JSON.stringify(o));
+const zrow=()=>Array(NC).fill(0);
+const zst=()=>PER.map(zrow);
+const today=()=>{const d=new Date();return d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0')+'-'+String(d.getDate()).padStart(2,'0')};
+const fmtDate=s=>{if(!s)return '';const [y,m,d]=s.split('-').map(Number);if(!y)return s;return new Date(y,m-1,d).toLocaleDateString([], {weekday:'short',month:'short',day:'numeric',year:'numeric'})};
+const pct=(m,a)=>a?Math.round(1000*m/a)/10+'%':'';
+const avg=(v,n)=>n?(Math.round(10*v/n)/10).toFixed(1):'';
+
+// ================= state =================
+function newTeam(players){return{players:players||[],st:{},court:[],bench:[],pend:[],pOut:null,pIn:null,sel:null,since:{},seq:0,hist:[],undo:[]}}
+function freshGame(keep){
+  return{date:today(),loc:'',opp:'',ha:keep?keep.ha:'Home',per:0,poss:0,nid:1,
+    t:[newTeam(keep?keep.t[0].players.map(p=>({...p})):[]),newTeam([])]};
+}
+function fresh(){
+  const g=freshGame();
+  return{v:1,settings:{team:'Glenburn',warn:3,out:5,bonus:5},roster:[],log:[],g,ui:{team:0,tab:'score',instant:false,rot:2,edTeam:0,edPer:0,minus:false,sumPer:-1},lastBackup:null};
+}
+let S;
+try{S=JSON.parse(localStorage.getItem(KEY))}catch(e){S=null}
+if(!S||!S.g||!S.settings)S=fresh();
+S.ui=Object.assign(fresh().ui,S.ui||{});
+let saveT;
+function save(){
+  try{localStorage.setItem(KEY,JSON.stringify(S));$('#saved').textContent='Saved on this iPad '+new Date().toLocaleTimeString([], {hour:'numeric',minute:'2-digit'})}
+  catch(e){toast('Could not save on this device: '+e.message,true)}
+}
+try{navigator.storage&&navigator.storage.persist&&navigator.storage.persist()}catch(e){}
+
+// ================= helpers =================
+const G=()=>S.g;
+const T=(k=S.ui.team)=>S.g.t[k];
+const teamName=k=>k===0?(S.settings.team||'Home team'):(S.g.opp||'Opponent');
+const P=(id,k=S.ui.team)=>T(k).players.find(p=>p.id===id);
+const tag=(id,k=S.ui.team)=>{const p=P(id,k);return p?'#'+p.num+' '+p.name:''};
+function st(id,k=S.ui.team){const t=T(k);if(!t.st[id])t.st[id]=zst();return t.st[id]}
+const ptsRow=r=>2*r[K.M2]+3*r[K.M3]+r[K.FTM];
+function tot(id,k,c){const s=st(id,k);let v=0;for(const r of s)v+=c===K.PTS?ptsRow(r):r[c];return v}
+function teamPer(k,p,c){let v=0;for(const pl of T(k).players){const r=st(pl.id,k)[p];v+=c===K.PTS?ptsRow(r):r[c]}return v}
+function teamTot(k,c){let v=0;for(let p=0;p<5;p++)v+=teamPer(k,p,c);return v}
+function rowClean(id,k){return st(id,k).every(r=>r.every(v=>!v))}
+const sortPl=arr=>arr.slice().sort((a,b)=>(+a.num)-(+b.num)||String(a.num).localeCompare(String(b.num)));
+function sync(k){
+  const t=T(k),ids=new Set(t.players.map(p=>p.id));
+  t.court=t.court.filter(id=>ids.has(id)).slice(0,5);
+  t.bench=t.bench.filter(id=>ids.has(id)&&!t.court.includes(id));
+  for(const p of t.players)if(!t.court.includes(p.id)&&!t.bench.includes(p.id))t.bench.push(p.id);
+  if(t.sel&&!ids.has(t.sel))t.sel=null;
+  if(!t.sel&&t.court.length)t.sel=t.court[0];
+  if(t.pOut&&!t.court.includes(t.pOut))t.pOut=null;
+  if(t.pIn&&!t.bench.includes(t.pIn))t.pIn=null;
+  if(t.pend.some(([o,i])=>!t.court.includes(o)||!t.bench.includes(i)))t.pend=[];
+}
+function ensureIn(k){const p=G().per;if(p<0||p>4)return;for(const id of T(k).court)st(id,k)[p][K.IN]=1}
+function pushUndo(label,k=S.ui.team,shared){
+  const t=T(k);const snap=clone(t);delete snap.undo;
+  t.undo.push({label,snap,shared:shared?{per:G().per,poss:G().poss}:null,other:shared?(()=>{const o=clone(T(1-k));delete o.undo;return o})():null});
+  if(t.undo.length>150)t.undo.shift();
+}
+function doUndo(){
+  const k=S.ui.team,t=T(k),u=t.undo.pop();
+  if(!u)return toast('Nothing to undo for '+teamName(k)+'.',true);
+  const keep=t.undo;Object.assign(t,u.snap);t.undo=keep;
+  if(u.shared){G().per=u.shared.per;G().poss=u.shared.poss}
+  if(u.other){const o=T(1-k),ku=o.undo;Object.assign(o,u.other);o.undo=ku}
+  toast('Undid: '+u.label);
+}
+let toastT;
+function toast(msg,bad){const e=$('#toast');e.textContent=msg;e.className='toast on'+(bad?' bad':'');clearTimeout(toastT);toastT=setTimeout(()=>e.className='toast',bad?3800:2400)}
+
+// ================= modal =================
+let modalCb=null;
+function modal(html,cb){$('#dlg').innerHTML=html;$('#modal').classList.add('on');modalCb=cb||null;const f=$('#dlg [autofocus]');if(f)setTimeout(()=>f.focus(),30)}
+function closeModal(){$('#modal').classList.remove('on');$('#dlg').innerHTML='';modalCb=null}
+function ask(title,text,yes='OK',no='Cancel',danger){
+  return new Promise(res=>{modal(`<h3>${esc(title)}</h3><p>${text}</p><div class="acts"><button data-m="no">${esc(no)}</button><button class="${danger?'acc':'pri'}" data-m="yes">${esc(yes)}</button></div>`,v=>{closeModal();res(v==='yes')})});
+}
+function info(title,html){return new Promise(res=>modal(`<h3>${esc(title)}</h3>${html}<div class="acts"><button class="pri" data-m="ok">OK</button></div>`,()=>{closeModal();res()}))}
+
+// ================= scoring actions =================
+function needPlayer(){
+  const k=S.ui.team,t=T(k);
+  if(!t.sel||!P(t.sel))return toast('Tap a player first.',true),null;
+  if(G().per<0||G().per>4)return toast('Pick the period first.',true),null;
+  return t.sel;
+}
+function bump(id,k,c,d=1){const r=st(id,k)[G().per];r[c]=Math.max(0,r[c]+d)}
+async function stat(code){
+  const k=S.ui.team,id=needPlayer();if(!id)return;
+  const p=G().per,lab=tag(id)+': '+LBL[code]+' ('+PER[p]+')';
+  pushUndo(lab,k);ensureIn(k);
+  const make={'2m':[K.M2,K.A2],'3m':[K.M3,K.A3],'fm':[K.FTM,K.FTA]}[code];
+  const miss={'2x':K.A2,'3x':K.A3,'fx':K.FTA}[code];
+  const one={reb:K.REB,pf:K.PF,ast:K.AST,stl:K.STL,blk:K.BLK,to:K.TO}[code];
+  if(make){bump(id,k,make[0]);bump(id,k,make[1])}
+  else if(miss!==undefined)bump(id,k,miss);
+  else bump(id,k,one);
+  let msg=lab;
+  if(code==='pf'){
+    const f=tot(id,k,K.PF),tf=teamPer(k,p,K.PF),s=S.settings;
+    if(f>=s.out)msg=tag(id)+' has '+f+' fouls: FOULED OUT';
+    else if(f>=s.warn)msg=tag(id)+' has '+f+' fouls (warning)';
+    if(tf===s.bonus)msg+=' · '+teamName(k)+' has '+tf+' team fouls: '+teamName(1-k)+' in the bonus';
+    toast(msg,f>=s.warn||tf>=s.bonus);
+  }else toast(msg);
+  save();render();
+  if(code==='2m'||code==='3m'){
+    const a=await chooseAssist(id,k);
+    if(a){bump(a,k,K.AST);const u=T(k).undo[T(k).undo.length-1];if(u)u.label+=', assist '+tag(a);toast(LBL[code]+', assist '+tag(a));save();render()}
+  }
+}
+function chooseAssist(id,k){
+  const t=T(k),ids=[...t.court.filter(x=>x!==id),...t.bench.filter(x=>x!==id)];
+  return new Promise(res=>{
+    modal(`<h3>Assist?</h3><p class="mut">${esc(tag(id,k))} scored. Tap the passer, or No assist.</p>
+      <div class="choices">${ids.map((x,n)=>`<button data-m="${x}" ${n<4?'':'style="opacity:.75"'}>${esc(tag(x,k))}</button>`).join('')}</div>
+      <div class="acts"><button class="pri" data-m="" autofocus>No assist</button></div>`,v=>{closeModal();res(v||null)});
+  });
+}
+function setPeriod(p){
+  if(G().per===p)return;
+  pushUndo('Period '+PER[p],S.ui.team,true);
+  G().per=p;ensureIn(0);ensureIn(1);save();render();
+  toast('Period '+PER[p]+'. Both lineups ticked In.');
+}
+function flipPoss(){G().poss=G().poss===1?2:1;save();render()}
+
+// ================= lineup & subs =================
+function selectPlayer(id){T().sel=id;save();render()}
+function markOut(id){
+  const t=T();
+  if(t.court.length<5)return toast('Fill the court first: tap IN on bench players.',true);
+  if(t.pend.some(x=>x[0]===id))return toast(tag(id)+' is already in a pending sub.',true);
+  t.pOut=t.pOut===id?null:id;tryPair();
+}
+function markIn(id){
+  const k=S.ui.team,t=T();
+  if(t.court.length<5){
+    pushUndo(tag(id)+' to court',k);
+    t.bench=t.bench.filter(x=>x!==id);t.court.push(id);t.since[id]=++t.seq;ensureIn(k);t.sel=id;
+    t.hist.push({t:Date.now(),per:G().per,txt:'IN '+tag(id)+' (lineup)'});
+    toast(t.court.length<5?tag(id)+' on court ('+t.court.length+' of 5)':'Lineup set. Tap a player, then a stat.');
+    save();render();return;
+  }
+  if(t.pend.some(x=>x[1]===id))return toast(tag(id)+' is already in a pending sub.',true);
+  t.pIn=t.pIn===id?null:id;tryPair();
+}
+function tryPair(){
+  const t=T();
+  if(t.pOut&&t.pIn){t.pend.push([t.pOut,t.pIn]);t.pOut=t.pIn=null;if(S.ui.instant){confirmSubs();return}}
+  save();render();
+}
+function confirmSubs(){
+  const k=S.ui.team,t=T(),pend=t.pend;
+  if(!pend.length)return toast('No substitutions pending.',true);
+  if(t.court.length!==5)return toast('Five must be on court first.',true);
+  const outs=new Set(),ins=new Set();
+  for(const [o,i] of pend){
+    if(!t.court.includes(o))return toast(tag(o)+' is not on court.',true);
+    if(!t.bench.includes(i))return toast(tag(i)+' is not on the bench.',true);
+    if(outs.has(o)||ins.has(i))return toast('A player appears twice.',true);
+    outs.add(o);ins.add(i);
+  }
+  pushUndo('Substitution ('+pend.length+')',k);
+  const txt=[];let last=null;
+  for(const [o,i] of pend){
+    t.court[t.court.indexOf(o)]=i;t.bench=t.bench.filter(x=>x!==i);t.bench.push(o);t.since[i]=++t.seq;
+    txt.push('OUT '+tag(o)+' / IN '+tag(i));last=i;
+  }
+  t.pend=[];t.pOut=t.pIn=null;t.sel=last;ensureIn(k);
+  t.hist.push({t:Date.now(),per:G().per,txt:txt.join('; ')});
+  toast('Sub confirmed. '+tag(last)+' selected.');save();render();
+}
+function prepRotation(){
+  const t=T(),n=Math.min(+S.ui.rot||1,t.bench.length);
+  if(t.court.length<5)return toast('Fill the court first.',true);
+  if(!n)return toast('No bench players.',true);
+  const outs=t.court.slice().sort((a,b)=>(t.since[a]||0)-(t.since[b]||0)).slice(0,n);
+  t.pend=outs.map((o,j)=>[o,t.bench[j]]);t.pOut=t.pIn=null;
+  toast('Rotation ready: check the pairs, then Confirm.');save();render();
+}
+function moveBench(id,d){const b=T().bench,i=b.indexOf(id),j=i+d;if(i<0||j<0||j>=b.length)return;[b[i],b[j]]=[b[j],b[i]];save();render()}
+function findNum(k,num,where){const t=T(k);return (where||t.players.map(p=>p.id)).find(id=>String(P(id,k).num)===String(num))}
+async function typedSub(){
+  const k=S.ui.team;
+  modal(`<h3>Quick substitution</h3><p class="mut">Type OUT then IN jersey numbers. Several: <b>11 15, 5 10</b></p>
+    <input id="tsub" inputmode="numeric" autocomplete="off" placeholder="11 15" autofocus style="width:100%">
+    <div class="acts" style="margin-top:12px"><button data-m="no">Cancel</button><button class="pri" data-m="ok">Substitute</button></div>`,v=>{
+      const s=($('#tsub')||{}).value||'';closeModal();if(v!=='ok')return;
+      const t=T(k),probs=[];
+      for(const part of s.replace(/[-;>]/g,' ').split(',')){const nums=part.trim().split(/\s+/).filter(Boolean);if(!nums.length)continue;
+        if(nums.length!==2){probs.push(`"${part.trim()}": type two numbers`);continue}
+        const o=findNum(k,nums[0],t.court),i=findNum(k,nums[1],t.bench);
+        if(!o)probs.push('#'+nums[0]+' is not on court');else if(!i)probs.push('#'+nums[1]+' is not on the bench');
+        else if(!t.pend.some(x=>x[0]===o||x[1]===i))t.pend.push([o,i]);}
+      if(t.pend.length)confirmSubs();
+      if(probs.length)toast('Not entered: '+probs.join('; '),true);
+    });
+  {const e=$('#tsub');if(e)e.addEventListener('keydown',ev=>{if(ev.key==='Enter'){ev.preventDefault();$('#dlg [data-m=ok]').click()}})}
+}
+
+// ================= roster =================
+function addPlayer(k,num,name){
+  num=String(num).trim();name=name.trim().replace(/\s+/g,' ');
+  if(!/^\d{1,2}$/.test(num))return toast('Jersey number must be 0-99.',true),false;
+  if(!name)return toast('Enter a name.',true),false;
+  const t=T(k);
+  if(t.players.length>=15)return toast('15 players is the limit (same as Game Detail).',true),false;
+  if(t.players.some(p=>+p.num===+num))return toast('#'+num+' is already on this roster.',true),false;
+  if(t.players.some(p=>p.name.toLowerCase()===name.toLowerCase()))return toast(name+' is already on this roster.',true),false;
+  pushUndo('Add #'+num+' '+name,k);
+  const id='p'+(G().nid++);t.players.push({id,num,name});t.bench.push(id);
+  if(k===0&&!S.roster.some(r=>r.name.toLowerCase()===name.toLowerCase()))S.roster.push({num,name});
+  toast('#'+num+' '+name+' added'+(k===0?' (and to the season roster)':'')+'.');save();render();return true;
+}
+async function removePlayer(k,id){
+  const t=T(k),who=tag(id,k);
+  if(t.court.includes(id))return toast('Sub '+who+' out first.',true);
+  if(t.players.length<=5)return toast('The roster must keep at least five players.',true);
+  if(!rowClean(id,k))return toast(who+' has stats or playing time this game. Remove after saving the game.',true);
+  if(!await ask('Remove player',`Remove <b>${esc(who)}</b> from the ${esc(teamName(k))} roster?${k===0?' The season record keeps their history.':''}`,'Remove','Cancel',true))return;
+  pushUndo('Remove '+who,k);
+  t.players=t.players.filter(p=>p.id!==id);delete t.st[id];sync(k);toast(who+' removed.');save();render();
+}
+function editPlayer(k,id,field,val){
+  const t=T(k),p=P(id,k);if(!p)return;val=String(val).trim();
+  if(field==='num'){if(!/^\d{1,2}$/.test(val)||t.players.some(x=>x.id!==id&&+x.num===+val)){toast('That number is invalid or taken.',true);render();return}}
+  if(field==='name'){if(!val||t.players.some(x=>x.id!==id&&x.name.toLowerCase()===val.toLowerCase())){toast('That name is empty or taken.',true);render();return}}
+  const old=p[field];if(old===val)return;
+  pushUndo('Edit '+tag(id,k),k);p[field]=val;
+  if(k===0){
+    const r=S.roster.find(x=>x.name.toLowerCase()===(field==='name'?old:p.name).toLowerCase());
+    if(r)r[field]=val;
+    if(field==='name')for(const g of S.log)for(const l of g.lines)if(l.name.toLowerCase()===old.toLowerCase())l.name=val;
+  }
+  save();render();
+}
+
+// ================= game: save / clear =================
+async function saveGame(){
+  const g=G(),s=S.settings;
+  if(!g.date||!g.opp||!g.ha)return info('Missing game info','<p>Enter the date, opponent and Home/Away on the Game tab first.</p>');
+  const bad=T(0).players.filter(p=>st(p.id,0).some(r=>r[K.M2]>r[K.A2]||r[K.M3]>r[K.A3]||r[K.FTM]>r[K.FTA]));
+  if(bad.length&&!await ask('Shot check','Makes are higher than attempts for '+bad.map(p=>esc('#'+p.num+' '+p.name)).join(', ')+'. Save anyway?','Save anyway'))return;
+  const dup=S.log.some(x=>x.date===g.date&&x.opp.toLowerCase()===g.opp.toLowerCase());
+  if(dup&&!await ask('Already saved','A game on '+esc(fmtDate(g.date))+' vs '+esc(g.opp)+' is already in the season record. Save it again?','Save again'))return;
+  const n=S.log.reduce((m,x)=>Math.max(m,x.game),0)+1,tp=teamTot(0,K.PTS),op=teamTot(1,K.PTS);
+  if(!await ask('Save game','Save Game '+n+': '+esc(teamName(0))+' '+tp+' - '+esc(g.opp)+' '+op+'?','Save'))return;
+  const lines=sortPl(T(0).players).map(p=>{const r=st(p.id,0),sum=c=>r.reduce((a,x)=>a+x[c],0);
+    return{num:p.num,name:p.name,qtrs:r.filter(x=>x[K.IN]).length,a2:sum(K.A2),m2:sum(K.M2),a3:sum(K.A3),m3:sum(K.M3),fta:sum(K.FTA),ftm:sum(K.FTM),ast:sum(K.AST),pf:sum(K.PF),reb:sum(K.REB),stl:sum(K.STL),blk:sum(K.BLK),to:sum(K.TO)}});
+  S.log.push({game:n,date:g.date,opp:g.opp,ha:g.ha,tp,op,lines});
+  for(const p of T(0).players)if(!S.roster.some(r=>r.name.toLowerCase()===p.name.toLowerCase()))S.roster.push({num:p.num,name:p.name});
+  save();render();
+  info('Game saved','<p>Game '+n+' is in the season record ('+lines.length+' player lines).</p><p class="mut">Next: export it for Excel on the Data tab, then use New game for the next one.</p>');
+}
+async function clearGame(){
+  if(!await ask('New game','Clear all stats, the opponent roster and the game info? '+esc(teamName(0))+"'s roster and Home/Away are kept. Save the game first if you haven't.",'Clear game','Cancel',true))return;
+  const keep=G();S.g=freshGame(keep);S.g.nid=keep.nid;S.g.date='';sync(0);sync(1);S.ui.team=0;save();render();toast('Ready for a new game.');
+}
+
+// ================= season calcs =================
+function seasonStats(){
+  const out=S.settings.out,map=new Map();
+  const key=n=>String(n).trim().toLowerCase();
+  for(const r of S.roster)map.set(key(r.name),{num:r.num,name:r.name,inRoster:true,gp:0,q:0,pts:0,m2:0,m3:0,hi:0,a2:0,a3:0,m2t:0,m3t:0,fta:0,ftm:0,ast:0,pf:0,fo:0,reb:0,stl:0,blk:0,to:0});
+  for(const g of S.log)for(const l of g.lines){
+    let s=map.get(key(l.name));
+    if(!s){s={num:l.num,name:l.name,inRoster:false,gp:0,q:0,pts:0,m2:0,m3:0,hi:0,a2:0,a3:0,m2t:0,m3t:0,fta:0,ftm:0,ast:0,pf:0,fo:0,reb:0,stl:0,blk:0,to:0};map.set(key(l.name),s)}
+    const pts=2*l.m2+3*l.m3+l.ftm;
+    s.gp+=l.qtrs>0?1:0;s.q+=l.qtrs;s.pts+=pts;s.m2+=l.m2;s.m3+=l.m3;s.hi=Math.max(s.hi,pts);
+    if(l.a2!=null){s.a2+=l.a2;s.m2t+=l.m2}if(l.a3!=null){s.a3+=l.a3;s.m3t+=l.m3}
+    s.fta+=l.fta;s.ftm+=l.ftm;s.ast+=l.ast;s.pf+=l.pf;if(l.pf>=out)s.fo++;s.reb+=l.reb;s.stl+=l.stl;s.blk+=l.blk;s.to+=l.to;
+  }
+  return [...map.values()];
+}
+const result=g=>g.tp>g.op?'W':g.tp<g.op?'L':'T';
+function record(){const r={W:0,L:0,T:0};for(const g of S.log)r[result(g)]++;return r.W+'-'+r.L+'-'+r.T}
+
+// ================= render =================
+function render(){
+  sync(0);sync(1);
+  document.body.classList.toggle('opp',S.ui.team===1);
+  renderBoard();
+  for(const b of document.querySelectorAll('#tabs [data-a=tab]'))b.classList.toggle('on',b.dataset.v===S.ui.tab);
+  const m=$('#main');
+  m.innerHTML=({score:vScore,game:vGame,summary:vSummary,season:vSeason,data:vData}[S.ui.tab]||vScore)();
+}
+function renderBoard(){
+  const g=G(),p=g.per,s=S.settings;
+  const side=k=>{const tf=p>=0&&p<5?teamPer(k,p,K.PF):0;
+    return `<div class="side ${k?'r op':'us'}">${k?'':`<div class="pts">${teamTot(k,K.PTS)}</div>`}<div><div class="tn">${esc(teamName(k))}${k===0?' <small style="font-weight:500;color:#a7adb8">'+esc(g.ha==='Away'?'(A)':'(H)')+'</small>':''}</div>
+      <div class="tf">Team fouls ${PER[p]||''}: ${tf}${tf>=s.bonus?' <b>· '+esc(teamName(1-k))+' in bonus</b>':''}</div></div>${k?`<div class="pts">${teamTot(k,K.PTS)}</div>`:''}</div>`};
+  const pa=g.poss===1?'◄ '+teamName(0)+' ball':g.poss===2?teamName(1)+' ball ►':'Possession arrow: not set';
+  const u=T().undo[T().undo.length-1];
+  $('#board').innerHTML=side(0)+`<div class="mid"><div class="pers">${PER.map((x,i)=>`<button class="${i===p?'on':''}" data-a="per" data-v="${i}">${x}</button>`).join('')}</div>
+    <div class="acts" style="flex-wrap:nowrap"><button class="poss" data-a="poss">${esc(pa)}</button><button class="undo" data-a="undo" ${u?'':'disabled'}>${u?'Undo: '+esc(u.label):'Undo'}</button></div></div>`+side(1);
+}
+function teamSwitch(){
+  return `<div class="teamsw">${[0,1].map(k=>`<button class="t${k} ${S.ui.team===k?'on':''}" data-a="team" data-v="${k}">${esc(teamName(k))}</button>`).join('')}</div>`;
+}
+function vScore(){
+  const k=S.ui.team,t=T(k),s=S.settings,p=G().per;
+  const pfCls=id=>{const f=tot(id,k,K.PF);return f>=s.out?'fo':f>=s.warn?'fw':''};
+  const inPend=id=>t.pend.some(x=>x[0]===id||x[1]===id);
+  const cards=[0,1,2,3,4].map(i=>{const id=t.court[i];
+    if(!id)return `<div class="card empty">Open spot<br>tap IN on the bench</div>`;
+    const pl=P(id);return `<div class="card ${t.sel===id?'sel':''} ${t.pOut===id?'po':''} ${inPend(id)?'pend':''}" data-a="sel" data-v="${id}" role="button" tabindex="0">
+      <div class="j">${esc(pl.num)}</div><div class="nm">${esc(pl.name)}</div>
+      <div class="ln">${tot(id,k,K.PTS)} pts · <span class="${pfCls(id)}">${tot(id,k,K.PF)} PF</span></div>
+      <button class="ob ${t.pOut===id?'on':''}" data-a="out" data-v="${id}" ${t.court.length<5?'disabled':''}>OUT</button></div>`}).join('');
+  const sel=t.sel&&P(t.sel)?t.sel:null;
+  const r=sel?st(sel,k):null,sm=c=>r.reduce((a,x)=>a+x[c],0);
+  const line=sel?`${tot(sel,k,K.PTS)} PTS · 2P ${sm(K.M2)}/${sm(K.A2)} · 3P ${sm(K.M3)}/${sm(K.A3)} · FT ${sm(K.FTM)}/${sm(K.FTA)} · REB ${sm(K.REB)} · AST ${sm(K.AST)} · STL ${sm(K.STL)} · BLK ${sm(K.BLK)} · TO ${sm(K.TO)} · <span class="${pfCls(sel)}">PF ${sm(K.PF)}</span>`:'';
+  const nRot=Math.min(+S.ui.rot||0,t.bench.length);
+  const bench=t.bench.map((id,i)=>{const pl=P(id);return `<div class="row ${t.sel===id?'sel':''} ${t.pIn===id?'pi':''} ${inPend(id)?'pend':''}" data-a="sel" data-v="${id}">
+      <span class="j">${esc(pl.num)}</span><span class="nm">${esc(pl.name)}${i<nRot&&t.court.length===5?'<span class="nx">next</span>':''}<small>${tot(id,k,K.PTS)} pts · <span class="${pfCls(id)}">${tot(id,k,K.PF)} PF</span></small></span>
+      <button class="ar" data-a="up" data-v="${id}" aria-label="Move up" ${i?'':'disabled'}>↑</button><button class="ar" data-a="dn" data-v="${id}" aria-label="Move down" ${i<t.bench.length-1?'':'disabled'}>↓</button>
+      <button class="ib ${t.pIn===id?'on':''}" data-a="in" data-v="${id}">IN</button></div>`}).join('')||'<p class="mut">No bench players. Add players on the Game tab.</p>';
+  const pend=t.pend.map(([o,i],n)=>`<li><span><b class="o">OUT ${esc(tag(o))}</b> → <b class="i">IN ${esc(tag(i))}</b></span><button class="ar" data-a="unp" data-v="${n}" aria-label="Remove pair">×</button></li>`).join('')
+    +(t.pOut?`<li><span><b class="o">OUT ${esc(tag(t.pOut))}</b> → tap IN on the bench</span></li>`:t.pIn?`<li><span>tap OUT on court → <b class="i">IN ${esc(tag(t.pIn))}</b></span></li>`:'')
+    ||'<li class="mut">No subs pending. Tap OUT on court, then IN on the bench.</li>';
+  const hist=t.hist.slice().reverse().map(h=>`<li><time>${PER[h.per]||''} ${new Date(h.t).toLocaleTimeString([], {hour:'numeric',minute:'2-digit'})}</time>${esc(h.txt)}</li>`).join('')||'<li class="mut">No substitutions yet.</li>';
+  return teamSwitch()+`<div class="sgrid">
+   <section class="box"><h2>On court <small>${t.court.length} of 5 · ${esc(teamName(k))}</small></h2><div class="court">${cards}</div></section>
+   <section class="box"><div class="selp">${sel?`<span class="big">#${esc(P(sel).num)} ${esc(P(sel).name)}</span><span class="mut">${line}</span>`:'<span class="big">No player selected</span><span class="mut">Tap a player card, or type their jersey number.</span>'}</div>
+     <div class="pad">${PAD.map(([c,l,key,cls])=>`<button class="${cls}" data-a="stat" data-v="${c}">${l}<kbd>${key.toUpperCase()}</kbd></button>`).join('')}</div>
+     <p class="mut" style="margin:10px 0 0">Recording to <b>${PER[p]}</b>. Made shots add the attempt too; made 2s and 3s ask for the assist.</p></section>
+   <aside class="stack side2">
+     <section class="box"><h2>Bench <small>order = rotation</small></h2>${bench}</section>
+     <section class="box"><h2>Substitutions <button data-a="typed" style="min-height:40px;font-size:14px">Type sub (G)</button></h2><ul class="pl">${pend}</ul>
+       <div class="acts"><button class="pri" data-a="confirm" ${t.pend.length?'':'disabled'}>Confirm${t.pend.length>1?' '+t.pend.length+' subs':''}</button><button data-a="clearpend" ${t.pend.length||t.pOut||t.pIn?'':'disabled'}>Clear</button></div>
+       <label class="tog"><input type="checkbox" data-a="instant" ${S.ui.instant?'checked':''}> Instant subs: OUT then IN applies at once</label>
+       <div class="acts" style="margin-top:6px"><button data-a="rot">Prepare next rotation</button>
+       <select data-a="rotn" aria-label="Players to rotate">${[1,2,3,4,5].map(n=>`<option ${+S.ui.rot===n?'selected':''}>${n}</option>`).join('')}</select></div>
+       <p class="mut">Rotation brings in the top of the bench for whoever has been on court longest. Nothing changes until you Confirm.</p></section>
+     <section class="box"><h2>Lineup history</h2><ul class="hist">${hist}</ul></section>
+   </aside></div>`;
+}
+function vGame(){
+  const g=G(),s=S.settings,k=S.ui.edTeam,ep=S.ui.edPer,t=T(k);
+  const roster=k=>`<table class="rost"><thead><tr><th class="l" style="width:80px">#</th><th class="l">Name</th><th>Status</th><th></th></tr></thead><tbody>${sortPl(T(k).players).map(p=>`<tr>
+     <td><input value="${esc(p.num)}" inputmode="numeric" maxlength="2" data-c="pnum" data-k="${k}" data-v="${p.id}" aria-label="Jersey"></td>
+     <td><input value="${esc(p.name)}" maxlength="40" data-c="pname" data-k="${k}" data-v="${p.id}" aria-label="Name"></td>
+     <td class="mut">${T(k).court.includes(p.id)?'On court':'Bench'}</td>
+     <td><button data-a="rm" data-k="${k}" data-v="${p.id}" style="min-height:44px">Remove</button></td></tr>`).join('')}
+     <tr><td><input id="an${k}" inputmode="numeric" maxlength="2" placeholder="#"></td><td><input id="am${k}" maxlength="40" placeholder="New player name"></td><td colspan="2"><button class="pri" data-a="add" data-k="${k}" style="width:100%">Add player</button></td></tr></tbody></table>`;
+  const cols=[['In',K.IN],['2PA',K.A2],['2PM',K.M2],['3PA',K.A3],['3PM',K.M3],['FTA',K.FTA],['FTM',K.FTM],['PTS',K.PTS],['AST',K.AST],['PF',K.PF],['REB',K.REB],['STL',K.STL],['BLK',K.BLK],['TO',K.TO]];
+  const edRows=sortPl(t.players).map(p=>{const r=st(p.id,k)[ep];const chk=r[K.M2]>r[K.A2]||r[K.M3]>r[K.A3]||r[K.FTM]>r[K.FTA];
+    return `<tr><td class="l b">${esc(p.num)}</td><td class="l">${esc(p.name)}</td>${cols.map(([h,c])=>c===K.PTS?`<td class="b">${ptsRow(r)}</td>`:`<td><button data-a="ed" data-k="${k}" data-v="${p.id}" data-c="${c}">${c===K.IN?(r[c]?'✓':'–'):r[c]}</button></td>`).join('')}<td class="flag">${chk?'Makes &gt; Att':''}</td></tr>`}).join('');
+  return `<div class="grid2">
+   <section class="box"><h2>Game info</h2><div class="form">
+     <label>Date<input type="date" value="${esc(g.date)}" data-c="gdate"></label>
+     <label>Location<input value="${esc(g.loc)}" data-c="gloc"></label>
+     <label>Opponent<input value="${esc(g.opp)}" data-c="gopp" placeholder="Opponent name"></label>
+     <label>${esc(teamName(0))} is<select data-c="gha"><option ${g.ha==='Home'?'selected':''}>Home</option><option ${g.ha==='Away'?'selected':''}>Away</option></select></label></div>
+     <h3>Rules</h3><div class="form">
+     <label>Player foul warning at<input type="number" min="1" max="10" value="${s.warn}" data-c="swarn"></label>
+     <label>Player foul-out at<input type="number" min="1" max="10" value="${s.out}" data-c="sout"></label>
+     <label>Team bonus at (fouls / period)<input type="number" min="1" max="20" value="${s.bonus}" data-c="sbonus"></label></div>
+     <h3>Finish</h3><div class="acts"><button class="pri" data-a="savegame">Save game to season</button><button data-a="cleargame">New game (clear)</button></div>
+     <p class="mut">Save game adds one line per ${esc(teamName(0))} player to the season record, like Save Game in Excel. New game keeps ${esc(teamName(0))}'s roster and Home/Away.</p></section>
+   <section class="box"><h2>${esc(teamName(0))} roster <small>${T(0).players.length} of 15</small></h2>${roster(0)}<p class="mut">Adding a player here also adds them to the season roster. Renaming updates past games too.</p></section>
+   <section class="box"><h2>${esc(teamName(1))} roster <small>${T(1).players.length} of 15</small></h2>${roster(1)}</section>
+   <section class="box" style="grid-column:1/-1"><h2>Game detail <small>tap a number to add 1${S.ui.minus?' · <b class="flag">minus mode: tap takes 1 away</b>':''}</small></h2>
+     <div class="acts" style="margin-bottom:10px"><div class="seg">${[0,1].map(x=>`<button class="${k===x?'on':''}" data-a="edteam" data-v="${x}">${esc(teamName(x))}</button>`).join('')}</div>
+     <div class="seg">${PER.map((x,i)=>`<button class="${ep===i?'on':''}" data-a="edper" data-v="${i}">${x}</button>`).join('')}</div>
+     <button data-a="minus" class="${S.ui.minus?'acc':''}">${S.ui.minus?'Minus mode on':'Minus mode'}</button></div>
+     <div class="scroll"><table class="ed ${S.ui.minus?'minus':''}"><thead><tr><th class="l">#</th><th class="l">Player</th>${cols.map(c=>`<th>${c[0]}</th>`).join('')}<th>Check</th></tr></thead><tbody>${edRows}</tbody>
+     <tfoot><tr><td></td><td class="l">Team</td>${cols.map(([h,c])=>`<td>${c===K.IN?t.players.filter(p=>st(p.id,k)[ep][K.IN]).length:teamPer(k,ep,c)}</td>`).join('')}<td></td></tr></tfoot></table></div>
+     <p class="mut">Use this to fix any period. Adding a make also adds the attempt; attempts can't go below makes. Changes here can be undone with Undo (switch the team at the top of the Score tab).</p></section>
+  </div>`;
+}
+function edCell(k,id,c){
+  const p=S.ui.edPer,r=st(id,k)[p],d=S.ui.minus?-1:1;
+  pushUndo('Edit '+tag(id,k)+' '+PER[p],k);
+  if(c===K.IN){r[c]=r[c]?0:1}
+  else if(c===K.M2||c===K.M3||c===K.FTM){const a=c-1;const v=r[c]+d;if(v<0)return T(k).undo.pop();r[c]=v;r[a]=Math.max(r[a]+d,v)}
+  else if(c===K.A2||c===K.A3||c===K.FTA){r[c]=Math.max(r[c]+d,r[c+1])}
+  else r[c]=Math.max(0,r[c]+d);
+  save();render();
+}
+function vSummary(){
+  const sp=S.ui.sumPer,s=S.settings,g=G();
+  const per=(k,c)=>PER.map((_,p)=>teamPer(k,p,c));
+  const qrow=k=>{const a=per(k,K.PTS);return `<tr><td class="l b">${esc(teamName(k))}${k===0?(g.ha==='Away'?' (A)':' (H)'):(g.ha==='Away'?' (H)':' (A)')}</td>${a.map(v=>`<td>${v}</td>`).join('')}<td>${a[0]+a[1]}</td><td>${a[2]+a[3]}</td><td class="b">${a.reduce((x,y)=>x+y,0)}</td></tr>`};
+  const frow=k=>{const a=per(k,K.PF);return `<tr><td class="l b">${esc(teamName(k))}</td>${a.map(v=>`<td class="${v>=s.bonus?'flag':''}">${v}</td>`).join('')}<td>${a[0]+a[1]}</td><td>${a[2]+a[3]}</td><td class="b">${a.reduce((x,y)=>x+y,0)}</td></tr>`};
+  const ts=k=>{const f=c=>teamTot(k,c);return `<tr><td class="l b">${esc(teamName(k))}</td><td>${f(K.FTA)}</td><td>${f(K.FTM)}</td><td>${pct(f(K.FTM),f(K.FTA))}</td><td>${f(K.REB)}</td><td>${f(K.STL)}</td><td>${f(K.BLK)}</td><td>${f(K.TO)}</td><td>${pct(f(K.M2)+f(K.M3),f(K.A2)+f(K.A3))}</td><td>${pct(f(K.M2),f(K.A2))}</td><td>${pct(f(K.M3),f(K.A3))}</td></tr>`};
+  const hl=[];
+  for(const k of [0,1]){for(const p of T(k).players){const f=tot(p.id,k,K.PF);if(f>=s.out)hl.push(`<li class="flag">${esc(teamName(k))} ${esc('#'+p.num+' '+p.name)}: ${f} fouls (fouled out)</li>`);else if(f>=s.warn)hl.push(`<li class="fw">${esc(teamName(k))} ${esc('#'+p.num+' '+p.name)}: ${f} fouls</li>`)}
+    PER.forEach((x,p)=>{const v=teamPer(k,p,K.PF);if(v>=s.bonus)hl.push(`<li>${esc(teamName(k))}: ${v} team fouls in ${x} (bonus for ${esc(teamName(1-k))})</li>`)})}
+  const box=k=>{const pl=sortPl(T(k).players);const v=(id,c)=>sp<0?tot(id,k,c):(c===K.PTS?ptsRow(st(id,k)[sp]):st(id,k)[sp][c]);
+    const sumc=c=>pl.reduce((a,p)=>a+v(p.id,c),0);
+    return `<section class="box"><h2>${esc(teamName(k))} <small>${sp<0?'whole game':PER[sp]}</small></h2><div class="scroll"><table><thead><tr><th class="l">#</th><th class="l">Player</th>${PER.map(x=>`<th>${x}</th>`).join('')}<th>Qtrs</th><th>PTS</th><th>2P</th><th>3P</th><th>FG%</th><th>FT</th><th>FT%</th><th>REB</th><th>AST</th><th>STL</th><th>BLK</th><th>TO</th><th>PF</th>${sp<0?PER.map(x=>`<th>PTS ${x}</th>`).join('')+PER.map(x=>`<th>PF ${x}</th>`).join(''):''}</tr></thead><tbody>
+    ${pl.map(p=>{const r=st(p.id,k),q=r.filter(x=>x[K.IN]).length,f=tot(p.id,k,K.PF);return `<tr><td class="l b">${esc(p.num)}</td><td class="l">${esc(p.name)}</td>${r.map(x=>`<td>${x[K.IN]?'✓':''}</td>`).join('')}<td>${q}</td><td class="b">${v(p.id,K.PTS)}</td><td>${v(p.id,K.M2)}-${v(p.id,K.A2)}</td><td>${v(p.id,K.M3)}-${v(p.id,K.A3)}</td><td>${pct(v(p.id,K.M2)+v(p.id,K.M3),v(p.id,K.A2)+v(p.id,K.A3))}</td><td>${v(p.id,K.FTM)}-${v(p.id,K.FTA)}</td><td>${pct(v(p.id,K.FTM),v(p.id,K.FTA))}</td><td>${v(p.id,K.REB)}</td><td>${v(p.id,K.AST)}</td><td>${v(p.id,K.STL)}</td><td>${v(p.id,K.BLK)}</td><td>${v(p.id,K.TO)}</td><td class="${f>=s.out?'flag':''}">${v(p.id,K.PF)}</td>${sp<0?r.map(x=>`<td>${ptsRow(x)}</td>`).join('')+r.map(x=>`<td>${x[K.PF]}</td>`).join(''):''}</tr>`}).join('')}</tbody>
+    <tfoot><tr><td></td><td class="l">Team</td>${PER.map((_,p)=>`<td>${pl.filter(x=>st(x.id,k)[p][K.IN]).length}</td>`).join('')}<td></td><td>${sumc(K.PTS)}</td><td>${sumc(K.M2)}-${sumc(K.A2)}</td><td>${sumc(K.M3)}-${sumc(K.A3)}</td><td>${pct(sumc(K.M2)+sumc(K.M3),sumc(K.A2)+sumc(K.A3))}</td><td>${sumc(K.FTM)}-${sumc(K.FTA)}</td><td>${pct(sumc(K.FTM),sumc(K.FTA))}</td><td>${sumc(K.REB)}</td><td>${sumc(K.AST)}</td><td>${sumc(K.STL)}</td><td>${sumc(K.BLK)}</td><td>${sumc(K.TO)}</td><td>${sumc(K.PF)}</td>${sp<0?per(k,K.PTS).map(x=>`<td>${x}</td>`).join('')+per(k,K.PF).map(x=>`<td>${x}</td>`).join(''):''}</tr></tfoot></table></div></section>`};
+  return `<div class="stack"><section class="box"><h2>${esc(teamName(0))} vs ${esc(teamName(1))} <small>${esc(fmtDate(g.date))}${g.loc?' · '+esc(g.loc):''}</small></h2>
+    <div class="scroll"><table><thead><tr><th class="l">Score</th>${PER.map(x=>`<th>${x}</th>`).join('')}<th>1st half</th><th>2nd half</th><th>Final</th></tr></thead><tbody>${qrow(0)}${qrow(1)}</tbody></table></div>
+    <h3>Team fouls</h3><div class="scroll"><table><thead><tr><th class="l"></th>${PER.map(x=>`<th>${x}</th>`).join('')}<th>1st half</th><th>2nd half</th><th>Game</th></tr></thead><tbody>${frow(0)}${frow(1)}</tbody></table></div>
+    <h3>Team stats</h3><div class="scroll"><table><thead><tr><th class="l"></th><th>FTA</th><th>FTM</th><th>FT%</th><th>REB</th><th>STL</th><th>BLK</th><th>TO</th><th>FG%</th><th>2P%</th><th>3P%</th></tr></thead><tbody>${ts(0)}${ts(1)}</tbody></table></div>
+    <h3>Highlights</h3><ul>${hl.join('')||'<li class="mut">No foul warnings or bonus periods yet.</li>'}</ul>
+    <p class="mut">Halves are Q1+Q2 and Q3+Q4; OT counts toward the final only. Foul limits are set on the Game tab.</p></section>
+    <div class="seg"><button class="${sp<0?'on':''}" data-a="sumper" data-v="-1">Whole game</button>${PER.map((x,i)=>`<button class="${sp===i?'on':''}" data-a="sumper" data-v="${i}">${x}</button>`).join('')}</div>
+    ${box(0)}${box(1)}</div>`;
+}
+function vSeason(){
+  const rows=seasonStats().sort((a,b)=>(+a.num)-(+b.num)),n=S.log.length,s=S.settings;
+  const T2={gp:0,q:0,pts:0,m2:0,m3:0,hi:0,a2:0,a3:0,m2t:0,m3t:0,fta:0,ftm:0,ast:0,pf:0,fo:0,reb:0,stl:0,blk:0,to:0};
+  for(const r of rows)for(const k in T2)T2[k]=k==='hi'?Math.max(T2.hi,r.hi):T2[k]+r[k];
+  const cells=(r,gp)=>`<td>${r.q}</td><td class="b">${r.pts}</td><td>${avg(r.pts,gp)}</td><td>${r.m2}</td><td>${r.m3}</td><td>${r.hi}</td><td>${r.a2}</td><td>${pct(r.m2t,r.a2)}</td><td>${r.a3}</td><td>${pct(r.m3t,r.a3)}</td><td>${pct(r.m2t+r.m3t,r.a2+r.a3)}</td><td>${r.fta}</td><td>${r.ftm}</td><td>${pct(r.ftm,r.fta)}</td><td>${r.ast}</td><td>${avg(r.ast,gp)}</td><td>${r.pf}</td><td>${avg(r.pf,gp)}</td><td>${r.fo}</td><td>${r.reb}</td><td>${avg(r.reb,gp)}</td><td>${r.stl}</td><td>${avg(r.stl,gp)}</td><td>${r.blk}</td><td>${avg(r.blk,gp)}</td><td>${r.to}</td><td>${avg(r.to,gp)}</td>`;
+  const missing=rows.filter(r=>!r.inRoster);
+  const games=S.log.slice().sort((a,b)=>a.game-b.game);
+  return `<div class="stack"><section class="box"><h2>${esc(teamName(0))} season <small>${n} game${n===1?'':'s'} saved</small></h2>
+    <div class="kv"><div>Record (W-L-T)<b>${record()}</b></div><div>Points per game<b>${avg(T2.pts,n)||'-'}</b></div><div>Allowed per game<b>${avg(S.log.reduce((a,g)=>a+g.op,0),n)||'-'}</b></div></div>
+    <div class="scroll"><table><thead><tr><th class="l">#</th><th class="l">Player</th><th>GP</th><th>Qtrs</th><th>PTS</th><th>PPG</th><th>2PM</th><th>3PM</th><th>High</th><th>2PA</th><th>2P%</th><th>3PA</th><th>3P%</th><th>FG%</th><th>FTA</th><th>FTM</th><th>FT%</th><th>AST</th><th>APG</th><th>PF</th><th>PF/G</th><th>Foul-outs</th><th>REB</th><th>RPG</th><th>STL</th><th>SPG</th><th>BLK</th><th>BPG</th><th>TO</th><th>TOPG</th></tr></thead>
+    <tbody>${rows.map(r=>`<tr><td class="l b">${esc(r.num)}</td><td class="l">${esc(r.name)}${r.inRoster?'':' <span class="flag">not on roster</span>'}</td><td>${r.gp}</td>${cells(r,r.gp)}</tr>`).join('')}</tbody>
+    <tfoot><tr><td></td><td class="l">Team</td><td>${n}</td>${cells(T2,n)}</tr></tfoot></table></div>
+    <p class="${missing.length?'flag':'okc'}">${missing.length?'Saved lines with names not on the season roster: '+missing.map(r=>esc(r.name)).join(', ')+'. Fix the spelling on the Game tab roster.':'✓ Every saved player line matches a name on the roster.'}</p>
+    <p class="mut">Shooting percentages only count games where attempts were recorded. Foul-outs count games with ${s.out}+ fouls.</p></section>
+    <section class="box"><h2>Game log <small>tap a game to see its player lines</small></h2>
+    ${games.map(g=>{const r=result(g);return `<details><summary><span class="wl ${r}">${r}</span><b>Game ${g.game}</b><span>${esc(fmtDate(g.date))}</span><span>${g.ha==='Away'?'at':'vs'} ${esc(g.opp)}</span><span class="n">${g.tp}-${g.op}</span></summary>
+      <div class="scroll"><table><thead><tr><th class="l">#</th><th class="l">Player</th><th>Qtrs</th><th>PTS</th><th>2PA</th><th>2PM</th><th>3PA</th><th>3PM</th><th>FTA</th><th>FTM</th><th>AST</th><th>PF</th><th>REB</th><th>STL</th><th>BLK</th><th>TO</th></tr></thead><tbody>
+      ${g.lines.map(l=>`<tr><td class="l">${esc(l.num)}</td><td class="l">${esc(l.name)}</td><td>${l.qtrs}</td><td class="b">${2*l.m2+3*l.m3+l.ftm}</td><td>${l.a2??''}</td><td>${l.m2}</td><td>${l.a3??''}</td><td>${l.m3}</td><td>${l.fta}</td><td>${l.ftm}</td><td>${l.ast}</td><td>${l.pf}</td><td>${l.reb}</td><td>${l.stl}</td><td>${l.blk}</td><td>${l.to}</td></tr>`).join('')}</tbody></table></div>
+      <button data-a="delgame" data-v="${g.game}" style="margin-top:8px">Delete Game ${g.game} from the season</button></details>`}).join('')||'<p class="mut">No games saved yet. Import your Excel scorebook on the Data tab, or save a game from the Game tab.</p>'}
+    </section></div>`;
+}
+function vData(){
+  const standalone=window.matchMedia&&matchMedia('(display-mode: standalone)').matches||navigator.standalone;
+  const sw='serviceWorker' in navigator&&location.protocol==='https:';
+  return `<div class="grid2">
+   <section class="box"><h2>Excel → app</h2><p>Load your Excel scorebook (.xlsm or .xlsx): roster, team name, foul rules, the full Game Log, and any game in progress on Game Detail.</p>
+     <div class="acts"><button class="pri" data-a="impx">Import Excel scorebook</button></div>
+     <p class="mut">On the iPad, pick the file from Files (iCloud Drive, OneDrive or On My iPad). You'll see what was found before anything is replaced.</p></section>
+   <section class="box"><h2>App → Excel</h2>
+     <div class="acts"><button class="pri" data-a="expgame">Export this game for Excel</button><button data-a="explog">Export season Game Log (.csv)</button></div>
+     <p>In Excel run <b>ImportFromApp</b> (Alt+F8) and pick either file:</p>
+     <ul><li><b>Game file</b> fills Game Detail (game info, both rosters, every period, In ticks). Then click Save Game as usual.</li>
+     <li><b>Game Log CSV</b> adds any saved games that aren't in Excel's Game Log yet; games already there (same date and opponent) are skipped.</li></ul>
+     <p class="mut">Send the file to your computer with AirDrop, Mail, OneDrive or iCloud Drive from the share sheet.</p></section>
+   <section class="box"><h2>Backup</h2><p>A backup holds everything in the app: season record, roster, settings and the current game.</p>
+     <div class="acts"><button class="pri" data-a="backup">Save a backup</button><button data-a="restore">Restore a backup</button></div>
+     <p class="mut">Last backup: ${S.lastBackup?esc(new Date(S.lastBackup).toLocaleString()):'never'}. Save one after every game and keep it in iCloud Drive or OneDrive.</p></section>
+   <section class="box"><h2>Settings</h2><div class="form"><label>Our team name<input value="${esc(S.settings.team)}" data-c="steam"></label></div>
+     <h3>This device</h3><ul class="mut">
+     <li>${standalone?'✓ Running as a home-screen app.':'To install: in Safari tap Share, then <b>Add to Home Screen</b>.'}</li>
+     <li>${sw?'Offline mode is available once the page has loaded with internet.':'Offline mode needs the app to be opened from its https web address.'}</li>
+     <li>Data is saved on this device only, after every tap. The home-screen app and a Safari tab keep separate data, so always use the home-screen icon.</li></ul>
+     <h3>Keyboard (optional)</h3><p class="mut">With a keyboard: type a jersey number to pick a player; Q W E R = 2PT made/miss, 3PT made/miss; A S = FT make/miss; D rebound, F foul, Z assist, X steal, C block, V turnover; U undo; G type a sub; Tab switches team.</p>
+     <div class="acts"><button data-a="reset">Erase all app data</button></div></section>
+  </div>`;
+}
+
+// ================= files =================
+async function shareFile(name,text,mime){
+  const blob=new Blob([text],{type:mime});
+  try{const f=new File([blob],name,{type:mime});
+    if(navigator.canShare&&navigator.canShare({files:[f]})&&(navigator.maxTouchPoints>1)){await navigator.share({files:[f],title:name});return true}}
+  catch(e){if(e&&e.name==='AbortError')return false}
+  try{const a=document.createElement('a');a.href=URL.createObjectURL(blob);a.download=name;document.body.appendChild(a);a.click();setTimeout(()=>{URL.revokeObjectURL(a.href);a.remove()},5000);return true}catch(e){}
+  info('Copy this file',`<p class="mut">Downloads are blocked here. Copy the text and save it as <b>${esc(name)}</b>.</p><textarea style="width:100%;height:200px">${esc(text)}</textarea>`);return false;
+}
+const safe=s=>String(s||'').replace(/[^A-Za-z0-9 _-]/g,'').trim().replace(/\s+/g,'_');
+function exportGame(){
+  const g=G(),s=S.settings,L=[];
+  L.push(['SCOREBOOK-APP-GAME','1'].join('\t'));
+  L.push(['INFO',g.date||'',g.loc||'',g.opp||'',g.ha||'',PER[g.per]||'All',g.poss||0,S.settings.team].join('\t'));
+  L.push(['SET',s.warn,s.out,s.bonus].join('\t'));
+  for(const k of [0,1])for(const p of sortPl(T(k).players)){const r=st(p.id,k);const vals=[];for(const row of r)for(let c=0;c<NC;c++)vals.push(c===K.PTS?ptsRow(row):row[c]);
+    L.push(['P',k,p.num,String(p.name).replace(/\t/g,' '),...vals].join('\t'))}
+  shareFile('Scorebook game '+safe(g.date)+' '+safe(g.opp||'opponent')+'.txt',L.join('\r\n')+'\r\n','text/plain');
+}
+const csvq=v=>{v=String(v??'');return /[",\r\n]/.test(v)?'"'+v.replace(/"/g,'""')+'"':v};
+function exportLog(){
+  if(!S.log.length)return toast('No saved games to export.',true);
+  const H=['Game','Date','Opponent','H/A','Team Pts','Opp Pts','Result','Jersey','Player','Qtrs','Played','2PA','2PM','3PA','3PM','FTA','FTM','PTS','AST','PF','REB','STL','BLK','TO'];
+  const L=[H.join(',')];
+  for(const g of S.log.slice().sort((a,b)=>a.game-b.game))for(const l of g.lines)L.push([g.game,g.date,g.opp,g.ha,g.tp,g.op,result(g),l.num,l.name,l.qtrs,l.qtrs>0?1:0,l.a2??'',l.m2,l.a3??'',l.m3,l.fta,l.ftm,2*l.m2+3*l.m3+l.ftm,l.ast,l.pf,l.reb,l.stl,l.blk,l.to].map(csvq).join(','));
+  shareFile('Scorebook Game Log '+today()+'.csv','﻿'+L.join('\r\n')+'\r\n','text/csv');
+}
+function backup(){
+  const data=clone(S);S.lastBackup=Date.now();save();render();
+  shareFile('Scorebook backup '+today()+'.json',JSON.stringify({app:'scorebook',saved:new Date().toISOString(),data},null,1),'application/json');
+}
+async function restore(file){
+  try{const j=JSON.parse(await file.text());const d=j.data||j;if(!d.g||!d.settings||!Array.isArray(d.log))throw Error('This is not a Scorebook backup.');
+    if(!await ask('Restore backup','Replace everything in the app with this backup ('+d.log.length+' saved games)?','Restore','Cancel',true))return;
+    S=d;S.ui=Object.assign(fresh().ui,S.ui||{});save();render();toast('Backup restored.');}
+  catch(e){info('Could not restore','<p>'+esc(e.message)+'</p>')}
+}
+
+// ---------- read .xlsx/.xlsm (zip + XML), no libraries ----------
+async function unzip(buf){
+  const dv=new DataView(buf);let i=buf.byteLength-22;
+  while(i>=0&&dv.getUint32(i,true)!==0x06054b50)i--;
+  if(i<0)throw Error('That file is not an Excel workbook.');
+  const n=dv.getUint16(i+10,true);let p=dv.getUint32(i+16,true);const files={};
+  for(let k=0;k<n;k++){if(dv.getUint32(p,true)!==0x02014b50)break;
+    const method=dv.getUint16(p+10,true),csize=dv.getUint32(p+20,true),nl=dv.getUint16(p+28,true),el=dv.getUint16(p+30,true),cl=dv.getUint16(p+32,true),off=dv.getUint32(p+42,true);
+    files[new TextDecoder().decode(new Uint8Array(buf,p+46,nl))]={method,csize,off};p+=46+nl+el+cl}
+  return{async text(name){const f=files[name];if(!f)return null;
+    const st=f.off+30+dv.getUint16(f.off+26,true)+dv.getUint16(f.off+28,true),data=new Uint8Array(buf,st,f.csize);
+    let out=data;if(f.method===8){const s=new Blob([data]).stream().pipeThrough(new DecompressionStream('deflate-raw'));out=new Uint8Array(await new Response(s).arrayBuffer())}
+    return new TextDecoder().decode(out)}};
+}
+async function readBook(buf){
+  const z=await unzip(buf),X=s=>new DOMParser().parseFromString(s,'application/xml');
+  const wb=X(await z.text('xl/workbook.xml')),rel=X(await z.text('xl/_rels/workbook.xml.rels'));
+  const rm={};for(const r of rel.getElementsByTagName('Relationship'))rm[r.getAttribute('Id')]=r.getAttribute('Target');
+  const ss=[];const sx=await z.text('xl/sharedStrings.xml');
+  if(sx)for(const si of X(sx).getElementsByTagName('si')){let t='';for(const e of si.childNodes){if(e.nodeName==='t')t+=e.textContent;else if(e.nodeName==='r')for(const x of e.getElementsByTagName('t'))t+=x.textContent}ss.push(t)}
+  const sheets={};for(const s of wb.getElementsByTagName('sheet')){let t=rm[s.getAttribute('r:id')];if(!t)continue;t=t.replace(/^\//,'');if(!t.startsWith('xl/'))t='xl/'+t;sheets[s.getAttribute('name')]=t}
+  return{names:Object.keys(sheets),async sheet(name){const x=sheets[name]&&await z.text(sheets[name]);if(!x)return null;const c={};
+    for(const e of X(x).getElementsByTagName('c')){const t=e.getAttribute('t'),v=e.getElementsByTagName('v')[0];let val=null;
+      if(t==='s')val=v?ss[+v.textContent]:null;else if(t==='inlineStr')val=[...e.getElementsByTagName('t')].map(q=>q.textContent).join('');
+      else if(t==='b')val=v?v.textContent==='1':null;else if(t==='str'||t==='e')val=v?v.textContent:null;else val=v?+v.textContent:null;
+      if(val!==null&&val!=='')c[e.getAttribute('r')]=val}return c}};
+}
+const colL=n=>{let s='';while(n>0){const m=(n-1)%26;s=String.fromCharCode(65+m)+s;n=(n-m-1)/26}return s};
+const serial=v=>{if(typeof v!=='number')return v?String(v):'';const d=new Date(Math.round((v-25569)*864e5));return d.toISOString().slice(0,10)};
+const num=v=>typeof v==='number'?v:(v==null||v===''?0:(+v||0));
+const HDR={'IN':0,'2PA':1,'2PM':2,'3PA':3,'3PM':4,'FTA':5,'FTM':6,'PTS':7,'AST':8,'PF':9,'REB':10,'STL':11,'BLK':12,'TO':13};
+async function importExcel(file){
+  let bk;try{bk=await readBook(await file.arrayBuffer())}catch(e){return info('Could not read the file','<p>'+esc(e.message)+'</p>')}
+  const found={};
+  const gd=await bk.sheet('Game Detail'),ssh=await bk.sheet('Season Stats'),gl=await bk.sheet('Game Log');
+  if(!gd&&!gl)return info('Not a scorebook','<p>No Game Detail or Game Log sheet was found in this file.</p>');
+  // settings + roster
+  if(ssh){found.team=String(ssh.C4||'').trim();found.roster=[];for(let r=8;r<=40;r++){const nm=ssh['B'+r];if(nm==null)continue;if(String(nm).trim().toLowerCase()==='team totals')break;found.roster.push({num:String(ssh['A'+r]??'').trim(),name:String(nm).trim()})}}
+  if(gd){found.set={warn:num(gd.R3)||3,out:num(gd.R4)||5,bonus:num(gd.R5)||5};if(!found.team)found.team=String(gd.C5||'').trim()}
+  // game log
+  if(gl){const cols={};for(let c=1;c<=40;c++){const h=gl[colL(c)+'3'];if(h!=null)cols[String(h).trim()]=colL(c)}
+    const games=new Map();
+    for(let r=4;r<=5000;r++){const G_=gl[cols.Game+r],pl=gl[cols.Player+r];if(G_==null&&pl==null){if(r>6&&gl[cols.Game+(r+1)]==null&&gl[cols.Player+(r+1)]==null)break;continue}if(pl==null)continue;
+      const key=String(G_);if(!games.has(key))games.set(key,{game:num(G_),date:serial(gl[cols.Date+r]),opp:String(gl[cols.Opponent+r]??''),ha:String(gl[cols['H/A']+r]??''),tp:num(gl[cols['Team Pts']+r]),op:num(gl[cols['Opp Pts']+r]),lines:[]});
+      const v=h=>cols[h]?gl[cols[h]+r]:undefined;
+      games.get(key).lines.push({num:String(v('Jersey')??''),name:String(pl).trim(),qtrs:num(v('Qtrs')),a2:v('2PA')==null?null:num(v('2PA')),m2:num(v('2PM')),a3:v('3PA')==null?null:num(v('3PA')),m3:num(v('3PM')),fta:num(v('FTA')),ftm:num(v('FTM')),ast:num(v('AST')),pf:num(v('PF')),reb:num(v('REB')),stl:num(v('STL')),blk:num(v('BLK')),to:num(v('TO'))})}
+    found.log=[...games.values()].sort((a,b)=>a.game-b.game)}
+  // current game on Game Detail
+  if(gd){const per=[];let cur=null;
+    for(let c=3;c<=200;c++){const h=String(gd[colL(c)+'10']??'').trim().toUpperCase();if(!h)continue;
+      if(h==='IN'){if(per.length===5)break;cur={};per.push(cur)}if(!cur||!(h in HDR))continue;if(cur[HDR[h]]!==undefined){if(per.length>=5)break;continue}cur[HDR[h]]=c}
+    const team=(r1)=>{const pl=[];for(let r=r1;r<r1+15;r++){const nm=gd['B'+r];if(nm==null||String(nm).trim()==='')continue;
+      const s=per.map(m=>{const row=zrow();for(const k in m){const c=+k;if(c===K.PTS)continue;const v=gd[colL(m[k])+r];row[c]=c===K.IN?(v===true||v===1||v==='TRUE'?1:0):num(v)}return row});
+      while(s.length<5)s.push(zrow());pl.push({num:String(gd['A'+r]??'').trim(),name:String(nm).trim(),s})}return pl};
+    const us=team(11),op=team(31);const pv=String(gd.R6??'').trim().toUpperCase();
+    found.game={date:serial(gd.C3),loc:String(gd.C4??''),opp:String(gd.C6??''),ha:String(gd.C7??'Home')||'Home',per:Math.max(0,PER.indexOf(pv)),poss:num(gd.AR4),us,op,
+      pts:[us,op].map(t=>t.reduce((a,p)=>a+p.s.reduce((b,r)=>b+ptsRow(r),0),0)),any:[...us,...op].some(p=>p.s.some(r=>r.some(v=>v)))}}
+  const lines=(found.log||[]).reduce((a,g)=>a+g.lines.length,0),fg=found.game;
+  modal(`<h3>Import from Excel</h3><p>Found in <b>${esc(file.name)}</b>:</p><ul>
+    ${found.log?`<li>${found.log.length} saved game${found.log.length===1?'':'s'} (${lines} player lines)</li>`:''}
+    ${found.roster?`<li>Season roster of ${found.roster.length} for ${esc(found.team||'your team')}</li>`:''}
+    ${fg?`<li>Game Detail: ${fg.us.length} + ${fg.op.length} players${fg.opp?' vs '+esc(fg.opp):''}${fg.any?', in progress '+fg.pts[0]+'-'+fg.pts[1]+' ('+PER[fg.per]+')':', no stats yet'}</li>`:''}</ul>
+    <label class="tog"><input type="checkbox" id="ix1" checked> Replace the app's season record, roster and settings with these</label>
+    ${fg?`<label class="tog"><input type="checkbox" id="ix2" ${fg.any||!T(0).players.length?'checked':''}> Load the Game Detail game (replaces the app's current game)</label>`:''}
+    <div class="acts" style="margin-top:12px"><button data-m="no">Cancel</button><button class="pri" data-m="ok">Import</button></div>`,v=>{
+      const a=$('#ix1')?.checked,b=$('#ix2')?.checked;closeModal();if(v!=='ok')return;
+      if(a){if(found.log)S.log=found.log;if(found.roster)S.roster=found.roster;if(found.team)S.settings.team=found.team;if(found.set)Object.assign(S.settings,found.set)}
+      if(b&&fg){const g=freshGame();g.date=fg.date||today();g.loc=fg.loc;g.opp=fg.opp;g.ha=fg.ha==='Away'?'Away':'Home';g.per=fg.per;g.poss=fg.poss===1||fg.poss===2?fg.poss:0;
+        [fg.us,fg.op].forEach((list,k)=>{const t=g.t[k];for(const p of list){const id='p'+(g.nid++);t.players.push({id,num:p.num,name:p.name});t.st[id]=p.s}
+          const inNow=t.players.filter(p=>t.st[p.id][g.per][K.IN]).map(p=>p.id);if(inNow.length===5){t.court=inNow;inNow.forEach((id,j)=>t.since[id]=++t.seq)}});
+        S.g=g}
+      save();render();toast('Imported from Excel.'+(b&&fg&&T(0).court.length!==5?' Set each lineup by tapping IN.':''));
+    });
+}
+
+// ================= events =================
+document.addEventListener('click',e=>{
+  const m=e.target.closest('[data-m]');if(m&&modalCb){const cb=modalCb;cb(m.dataset.m);return}
+  if(e.target===$('#modal')&&modalCb){modalCb('no');return}
+  const el=e.target.closest('[data-a]');if(!el||el.disabled)return;
+  const a=el.dataset.a,v=el.dataset.v,k=el.dataset.k!==undefined?+el.dataset.k:null;
+  switch(a){
+    case 'tab':S.ui.tab=v;save();render();scrollTo(0,0);break;
+    case 'team':S.ui.team=+v;save();render();break;
+    case 'per':setPeriod(+v);break;
+    case 'poss':flipPoss();break;
+    case 'undo':doUndo();save();render();break;
+    case 'sel':selectPlayer(v);break;
+    case 'out':markOut(v);break;
+    case 'in':markIn(v);break;
+    case 'up':moveBench(v,-1);break;
+    case 'dn':moveBench(v,1);break;
+    case 'stat':stat(v);break;
+    case 'unp':T().pend.splice(+v,1);save();render();break;
+    case 'confirm':confirmSubs();break;
+    case 'clearpend':T().pend=[];T().pOut=T().pIn=null;save();render();break;
+    case 'rot':prepRotation();break;
+    case 'typed':typedSub();break;
+    case 'add':if(addPlayer(k,$('#an'+k).value,$('#am'+k).value)){}break;
+    case 'rm':removePlayer(k,v);break;
+    case 'edteam':S.ui.edTeam=+v;save();render();break;
+    case 'edper':S.ui.edPer=+v;save();render();break;
+    case 'minus':S.ui.minus=!S.ui.minus;save();render();break;
+    case 'ed':edCell(k,v,+el.dataset.c);break;
+    case 'sumper':S.ui.sumPer=+v;save();render();break;
+    case 'savegame':saveGame();break;
+    case 'cleargame':clearGame();break;
+    case 'delgame':(async()=>{if(await ask('Delete game','Delete Game '+v+' from the season record? (Excel is not changed.)','Delete','Cancel',true)){S.log=S.log.filter(g=>g.game!==+v);save();render();toast('Game '+v+' deleted.')}})();break;
+    case 'impx':$('#fileX').click();break;
+    case 'expgame':exportGame();break;
+    case 'explog':exportLog();break;
+    case 'backup':backup();break;
+    case 'restore':$('#fileJ').click();break;
+    case 'reset':(async()=>{if(await ask('Erase all app data','This deletes the season record, rosters and current game from this device. Save a backup first. Continue?','Erase everything','Cancel',true)){S=fresh();save();render();toast('App data erased.')}})();break;
+  }
+});
+document.addEventListener('change',e=>{
+  const el=e.target,c=el.dataset.c,a=el.dataset.a;
+  if(a==='instant'){S.ui.instant=el.checked;save();toast(el.checked?'Instant subs on: OUT then IN applies at once.':'Instant subs off: pairs wait for Confirm.');return}
+  if(a==='rotn'){S.ui.rot=+el.value;save();render();return}
+  if(!c)return;const g=G(),s=S.settings;
+  switch(c){
+    case 'gdate':g.date=el.value;break;case 'gloc':g.loc=el.value.trim();break;case 'gopp':g.opp=el.value.trim();break;case 'gha':g.ha=el.value;break;
+    case 'swarn':s.warn=Math.max(1,+el.value||3);break;case 'sout':s.out=Math.max(1,+el.value||5);break;case 'sbonus':s.bonus=Math.max(1,+el.value||5);break;
+    case 'steam':s.team=el.value.trim()||'Home team';break;
+    case 'pnum':return editPlayer(+el.dataset.k,el.dataset.v,'num',el.value);
+    case 'pname':return editPlayer(+el.dataset.k,el.dataset.v,'name',el.value);
+  }
+  save();render();
+});
+$('#fileX').addEventListener('change',e=>{const f=e.target.files[0];e.target.value='';if(f)importExcel(f)});
+$('#fileJ').addEventListener('change',e=>{const f=e.target.files[0];e.target.value='';if(f)restore(f)});
+document.addEventListener('keydown',e=>{
+  if($('#modal').classList.contains('on')){if(e.key==='Escape'&&modalCb)modalCb('no');return}
+  if(/INPUT|SELECT|TEXTAREA/.test(document.activeElement.tagName)||e.metaKey||e.altKey)return;
+  if(e.ctrlKey&&e.shiftKey&&e.key.toLowerCase()==='i'){e.preventDefault();S.ui.instant=!S.ui.instant;save();render();toast(S.ui.instant?'Instant subs on.':'Instant subs off.');return}
+  if(e.ctrlKey)return;
+  if(S.ui.tab!=='score')return;
+  const key=e.key.toLowerCase();
+  if(/^[0-9]$/.test(key)){e.preventDefault();digit(key);return}
+  if(key==='enter'&&buf){e.preventDefault();resolveBuf();return}
+  if(key==='tab'){e.preventDefault();S.ui.team=1-S.ui.team;save();render();return}
+  const b=PAD.find(x=>x[2]===key);
+  if(b){e.preventDefault();if(buf)resolveBuf();stat(b[0]);return}
+  if(key==='u'){e.preventDefault();doUndo();save();render();return}
+  if(key==='g'){e.preventDefault();typedSub()}
+});
+let buf='',bufT;
+function digit(d){buf+=d;clearTimeout(bufT);const t=T();
+  const amb=t.players.some(p=>String(p.num).length>buf.length&&String(p.num).startsWith(buf));
+  if(buf.length>=2||!amb)resolveBuf();else{toast('#'+buf+'_  (next digit, a stat key or Enter)');bufT=setTimeout(resolveBuf,1500)}}
+function resolveBuf(){clearTimeout(bufT);const n=buf;buf='';if(!n)return;const id=findNum(S.ui.team,String(+n))||findNum(S.ui.team,n);
+  if(!id)return toast('No #'+n+' on '+teamName(S.ui.team)+'.',true);selectPlayer(id);toast(tag(id)+' selected')}
+
+// ================= start =================
+render();
+if('serviceWorker' in navigator&&location.protocol==='https:'){navigator.serviceWorker.register('sw.js').catch(()=>{})}
+}
+</script>
+</body>
+</html>
