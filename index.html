@@ -332,6 +332,8 @@ function fresh(){
 }
 let S;
 const ORIG_THEME=document.documentElement.dataset.theme;
+// Does this device already keep a scorebook? Then the plain address opens the app; otherwise visitors get the public homepage.
+const HAD_DATA=(()=>{try{const r=JSON.parse(localStorage.getItem(KEY));return !!r&&!!((r.settings&&r.settings.team)||(r.log&&r.log.length)||(r.cloud&&r.cloud.teamId)||(r.roster&&r.roster.length)||(r.g&&r.g.t&&r.g.t[0].players.length))}catch(e){return false}})();
 try{S=JSON.parse(localStorage.getItem(KEY))}catch(e){S=null}
 if(!S||!S.g||!S.settings)S=fresh();
 S.ui=Object.assign(fresh().ui,S.ui||{});
@@ -525,7 +527,7 @@ function startWatch(){
   CL.watchUnsub=CL.api.watchDoc([...teamPath(),'live','current'],d=>{
     if(!d){VIEW={kind:'watch',g:null,label:'Live game',at:null};return render()}
     try{const b=JSON.parse(d.json);VIEW={kind:'watch',team:b.team,g:hydrate(b.g),label:'Live: '+(b.team||'Our team')+' vs '+(b.g.opp||'Opponent'),at:d.updatedAt,mine:d.by===DEVICE};render()}catch(e){}
-  },e=>{toast('Could not watch the live game: '+e.message,true);stopWatch();render()});
+  },e=>{toast('Could not follow the live game: '+e.message,true);stopWatch();render()});
   VIEW={kind:'watch',g:null,label:'Live game',at:null};S.ui.tab='score';render();
 }
 function stopWatch(){if(CL.watchUnsub){try{CL.watchUnsub()}catch(e){}CL.watchUnsub=null}if(VIEW&&VIEW.kind==='watch')VIEW=null}
@@ -588,7 +590,7 @@ async function cloudAction1(a,v){
     if(a==='cl-decline'){if(!await ask('Decline request','Decline '+esc((CL.reqMap[v]||{}).email||'this request')+'?','Decline','Cancel',true))return;await api.del([...teamPath(),'requests',v]);return}
     if(a==='cl-site'){const t=val('siteTitle').slice(0,80),msg=(($('#siteMsg')||{}).value||'').trim().slice(0,1000);
       await api.set(['site','home'],{title:t,message:msg,teamId:S.cloud.teamId,updatedAt:Date.now()});CL.site={title:t,message:msg};toast('Homepage saved.');render();return}
-    if(a==='cl-home-copy'){const url=location.origin+location.pathname+'#home';try{await navigator.clipboard.writeText(url);toast('Homepage address copied.')}catch(e){toast(url)}return}
+    if(a==='cl-home-copy'){const url=location.origin+location.pathname.replace(/index\.html$/,'');try{await navigator.clipboard.writeText(url);toast('Homepage address copied.')}catch(e){toast(url)}return}
     if(a==='cl-pub-copy'){const url=pubUrl(CL.pubId);try{await navigator.clipboard.writeText(url);toast('Link copied.')}catch(e){const i=$('#clPubUrl');if(i){i.focus();i.select()}toast('Select the link and copy it.')}return}
     if(a==='cl-remove'){if(v===CL.user.email)return toast('You can\'t remove yourself; you own this team space.',true);
       if(!await ask('Remove member','Remove '+esc(v)+' from the team space? They keep what is already on their devices but can no longer sync.','Remove','Cancel',true))return;
@@ -603,7 +605,7 @@ function friendlyErr(e){const c=e&&e.code||'';return({'auth/invalid-credential':
 function cloudBox(){
   const c=S.cloud,st=CL.state,u=CL.user;
   const head='<h2>Cloud sync <small>Firebase</small></h2>';
-  if(!c.config)return `<section class="box">${head}<p>Cloud sync is off on this device. Turn it on to keep the season, full box scores, rosters and saved opponents the same on every signed-in device, and to watch the live game.</p>
+  if(!c.config)return `<section class="box">${head}<p>Cloud sync is off on this device. Turn it on to keep the season, full box scores, rosters and saved opponents the same on every signed-in device, and to follow the live game.</p>
     <div class="acts"><button class="pri" data-a="cl-on">Turn on cloud sync</button></div>
     <details style="margin-top:10px"><summary class="mut">Use a different Firebase project (other schools)</summary>
     <p class="mut">Set up a free Firebase project (README.txt, section 7), then paste its <b>firebaseConfig</b> block here:</p>
@@ -640,8 +642,8 @@ function cloudBox(){
     ${ro?'<p class="flag" style="font-weight:600">View only: you see the team’s season and live game, but changes made on this device are not shared. Ask the owner if you need to keep score.</p>':''}
     <h3>Live game</h3>
     ${ro?'':`<label class="tog"><input type="checkbox" data-a="cl-live" ${S.cloud.live?'checked':''}> Share this device's game in progress with the team${CL.pubId?' and the public page':''}</label>`}
-    <div class="acts"><button data-a="cl-watch">${VIEW&&VIEW.kind==='watch'?'Watching…':'Watch the live game'}</button></div>
-    ${isOwner?`<h3>Public homepage</h3><p class="mut">The page for everyone: your welcome message, a Teams button, and any live games. Address: <b>${esc(location.origin+location.pathname)}#home</b></p>
+    <div class="acts"><button data-a="cl-watch">${VIEW&&VIEW.kind==='watch'?'Following…':'Follow the live game'}</button></div>
+    ${isOwner?`<h3>Public homepage</h3><p class="mut">The page for everyone: your welcome message, a Teams button, and any live games. Address to share: <b>${esc(location.origin+location.pathname.replace(/index\.html$/,''))}</b></p>
       <div class="form"><label>Title<input id="siteTitle" maxlength="80" placeholder="${esc(SITE_DEFAULT.title)}" value="${esc((CL.site&&CL.site.title)||'')}"></label></div>
       <label class="mut" style="display:block;margin-top:6px">Welcome message<textarea id="siteMsg" rows="4" maxlength="1000" style="width:100%;font:inherit;border:1px solid var(--line);border-radius:10px;padding:8px;background:var(--bg);margin-top:4px" placeholder="${esc(SITE_DEFAULT.message)}">${esc((CL.site&&CL.site.message)||'')}</textarea></label>
       <div class="acts" style="margin-top:8px"><button class="pri" data-a="cl-site">Save homepage</button><button data-a="cl-home-copy">Copy address</button><a class="btn" href="#home" target="_blank" rel="noopener">Open</a></div>`:''}
@@ -655,7 +657,7 @@ function cloudBox(){
 window.addEventListener('online',()=>{if(S.cloud.config&&!CL.api)cloudStart();else schedulePush();showSaved();if(S.ui.tab==='data')render()});
 window.addEventListener('offline',()=>{showSaved();if(S.ui.tab==='data')render()});
 // Public pages: #teams (all listed teams), #pub=ID (a team's page), #live=ID (its live game). No sign-in, nothing saved.
-const ROUTE=(h=>{let m;if(/^#staff$/.test(h))return{kind:'staff'};if(/^#home$/.test(h))return{kind:'home'};if(/^#teams$/.test(h))return{kind:'teams'};if((m=h.match(/^#(pub|live)=([A-Za-z0-9]{10,40})$/)))return{kind:m[1],id:m[2]};return null})(location.hash);
+const ROUTE=(h=>{let m;if(h===''||h==='#')return HAD_DATA?null:{kind:'home'};if(/^#app$/.test(h))return null;if(/^#staff$/.test(h))return{kind:'staff'};if(/^#home$/.test(h))return{kind:'home'};if(/^#teams$/.test(h))return{kind:'teams'};if((m=h.match(/^#(pub|live)=([A-Za-z0-9]{10,40})$/)))return{kind:m[1],id:m[2]};return null})(location.hash);
 const PUB=ROUTE&&ROUTE.id||null;
 // ================= roles and the public team page =================
 const role=()=>!CL.user?'none':CL.owner===CL.user.uid?'owner':CL.viewers.includes(CL.user.email)?'viewer':'scorekeeper';
@@ -699,7 +701,7 @@ function homeRender(){
   document.title=title;
   m.innerHTML=`<div class="stack homepg"><section class="box hero"><h1>${esc(title)}</h1>${msg.split(/\n{2,}/).map(p=>`<p>${esc(p).replace(/\n/g,'<br>')}</p>`).join('')}
       <div class="acts"><a class="btn pri big" href="#teams">Teams \u2192</a></div></section>
-    ${live.length?`<section class="box"><h2><span><span class="livedot"></span>Live now</span></h2><div class="dirlist">${live.map(t=>`<a class="dirteam" href="#live=${esc(t.id)}" style="--tc:${esc(isHex(t.color)?t.color:'#888')}"><span class="chip" style="background:${esc(isHex(t.color)?t.color:'#888')}"></span><span class="dn"><b>${esc(t.name)}</b><span class="mut">Watch the live game</span></span><span class="livebadge"><span class="livedot"></span>LIVE</span></a>`).join('')}</div></section>`:''}
+    ${live.length?`<section class="box"><h2><span><span class="livedot"></span>Live now</span></h2><div class="dirlist">${live.map(t=>`<a class="dirteam" href="#live=${esc(t.id)}" style="--tc:${esc(isHex(t.color)?t.color:'#888')}"><span class="chip" style="background:${esc(isHex(t.color)?t.color:'#888')}"></span><span class="dn"><b>${esc(t.name)}</b><span class="mut">Follow the game live</span></span><span class="livebadge"><span class="livedot"></span>LIVE</span></a>`).join('')}</div></section>`:''}
     <p class="mut" style="text-align:center">${teams.length} team${teams.length===1?'':'s'} \u00b7 players are shown by jersey number only</p>${staffFoot}</div>`;
 }
 const pubMsg=(h,t)=>`<section class="box"><h2>${h}</h2><p>${t}</p><div class="acts"><a class="btn" href="#teams">All teams</a></div></section>`;
@@ -747,7 +749,7 @@ function liveBlock(L,full){
       <div class="pp"><b>${PER[p]}</b><span class="mut">${L.poss?'▶ '+esc(names[1])+' ball':'◀ '+esc(names[0])+' ball'}</span></div>
       <div class="ps them"><span class="nm">${esc(names[1])}</span><b>${sc[1]}</b><span class="mut">Fouls ${fouls(1)}${bonus(1)?' <span class="bn">BONUS</span>':''}</span></div></div>`;
   const head=`<h2><span>${fresh?'<span class="livedot"></span>Live':'Game in progress'}</span><small>${fresh?'updates every few seconds':'last update '+when}</small></h2>`;
-  if(!full)return `<section class="box pubLive">${head}${score}<div class="acts"><a class="btn pri" href="#live=${esc(PUB)}">Watch live game →</a></div></section>`;
+  if(!full)return `<section class="box pubLive">${head}${score}<div class="acts"><a class="btn pri" href="#live=${esc(PUB)}">Follow the game live →</a></div></section>`;
   return `<section class="box pubLive">${head}${score}${pubQuarters(L.box,names)}
       <div class="grid2" style="margin-top:10px"><div><h3>${esc(names[0])}</h3>${pubTable(L.box[0].rows,{warn:L.warn,out:L.out})}</div><div><h3>${esc(names[1])}</h3>${pubTable(L.box[1].rows,{warn:L.warn,out:L.out})}</div></div>
       <p class="mut"><span class="ondot"></span> on the court now · yellow: foul trouble</p></section>`;
@@ -811,7 +813,7 @@ function staffRender(){
       <ul class="pl">${d.map(t=>`<li class="mem"><span class="who"><span class="chip" style="background:${esc(isHex(t.color)?t.color:'#888')}"></span><b>${esc(t.name)}</b></span>${req[t.teamId]?`<span class="mut">Request sent (${req[t.teamId]==='viewer'?'view only':'scorekeeper'})</span>`:`<span class="memacts"><button data-s="request" data-v="${esc(t.teamId)}|viewer">Request view only</button><button data-s="request" data-v="${esc(t.teamId)}|scorekeeper">Request scorekeeper</button></span>`}</li>`).join('')}</ul>`:'<p>Ask the team owner to add your email.</p>'}
     <div class="acts" style="margin-top:10px"><button data-s="recheck">Check again</button><button data-s="signout">Sign out</button><a class="btn" href="#home">Back to the homepage</a></div>`}
   m.innerHTML=`<div class="stack">${nav}<section class="box staffbox"><h2>Staff sign-in <small>scorekeepers and coaches</small></h2>${body}</section>
-    <p class="mut" style="text-align:center">The public pages don’t need an account.</p></div>`;
+    <p class="mut" style="text-align:center">The public pages don\u2019t need an account. Setting up a new scorebook? <a href="#app">Open the scorebook without signing in</a>.</p></div>`;
 }
 document.addEventListener('click',async e=>{
   if(!ROUTE||ROUTE.kind!=='staff')return;
