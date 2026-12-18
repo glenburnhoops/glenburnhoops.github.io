@@ -76,6 +76,7 @@ input,select{min-height:48px;font-size:16px;border:1px solid var(--line);border-
   <button data-a="tab" data-v="data">Data</button>
   <button data-a="tab" data-v="game">Game Setup</button>
   <button data-a="tab" data-v="teams">Teams</button>
+  <button data-a="tab" data-v="maint">Team Maintenance</button>
   <span class="sp"></span><span class="st" id="saved"></span><a class="homelink" href="#home" title="The public homepage">⌂ Homepage</a>
 </nav>
 
@@ -232,9 +233,12 @@ a.btn{display:inline-flex;align-items:center;justify-content:center;min-height:4
 a.btn.pri{background:var(--ink);color:var(--card);border-color:var(--ink)}
 .teamlist{display:grid;gap:8px}
 .teamcard{display:flex;align-items:center;gap:12px;padding:12px 14px;border:1px solid var(--line);border-left:6px solid var(--tc);border-radius:14px;background:var(--card)}
-.teamcard.cur{box-shadow:0 0 0 2px var(--tc) inset}
+.teamcard.cur{box-shadow:0 0 0 3px var(--tc) inset}
 .teamcard .dn{display:flex;flex-direction:column;flex:1;min-width:0}.teamcard .dn b{font-size:18px}
 .teamcard .memacts{flex-wrap:wrap;justify-content:flex-end}
+.pickcard{font:inherit;text-align:left;cursor:pointer;width:100%;min-height:0}
+.mtroster li{gap:8px}.mtroster input{min-height:40px}
+.autosw{width:auto!important;padding:0 10px;font-size:13px}
 .teamcard .tag{font-weight:700;font-size:13px;padding:4px 10px;border-radius:999px;background:var(--line)}
 .chip.big{width:22px;height:22px}
 ol.steps{margin:6px 0 10px 18px;padding:0;line-height:1.6}
@@ -358,7 +362,7 @@ if(S.settings.forceSub===undefined)S.settings.forceSub=true;
 S.cloud=Object.assign({config:null,teamId:null,live:false,hashes:{}},S.cloud||{});
 let saveT;
 function saveLocal(){
-  try{localStorage.setItem(KEY,JSON.stringify(S));const e=$('#saved');e.dataset.local='Saved on this device '+new Date().toLocaleTimeString([], {hour:'numeric',minute:'2-digit'});showSaved()}
+  try{localStorage.setItem(KEY,JSON.stringify(S));const e=$('#saved');e.dataset.local='Saved '+new Date().toLocaleTimeString([], {hour:'numeric',minute:'2-digit'});showSaved()}
   catch(e){toast('Could not save on this device: '+e.message,true)}
 }
 // Each team keeps its own scorebook on this device. The open one lives under KEY; the others are put
@@ -383,12 +387,74 @@ function vTeams(){
       ${curLocal?`<div class="teamcard cur" style="--tc:${esc(S.settings.colors.us)}"><span class="chip big" style="background:${esc(S.settings.colors.us)}"></span><span class="dn"><b>${esc(S.settings.team||'New team')}</b><span class="mut">open now \u00b7 not in a team space yet</span></span><span class="memacts"><button data-a="cl-cancelnew">Cancel</button><button class="pri" data-a="tab" data-v="data">Create its team space</button></span></div>`:''}
       ${list.length?`<div class="teamlist">${list.map(card).join('')}</div>`:'<p class="mut">No teams yet. Set one up below, or ask a team\u2019s owner to add your email.</p>'}
       <p class="mut">Teams follow your account: sign in on any device to see the same list. Each team keeps its own scorebook on this device, so they never mix, and a team you\u2019ve opened here works offline.${live?'':' (Showing the list saved on this device; it refreshes when you\u2019re online.)'}</p></section>
-    ${!curLocal&&CL.user&&S.cloud.teamId?`<section class="box"><h2>${esc(S.settings.team||'This team')} <small>open now</small></h2>
-      ${role()==='owner'?`<p class="mut">Delete the team space if this team no longer exists. To keep its stats, archive the season on the Season tab first, or export the Game Log.</p><div class="acts"><button class="acc" data-a="cl-delete-team">Delete team\u2026</button></div>`
-        :`<p class="mut">Leaving removes you from its staff list on every device. The team and its data stay.</p><div class="acts"><button data-a="cl-leave-team">Leave team</button></div>`}</section>`:''}
+    <section class="box"><h2>Add, edit or remove teams</h2><p class="mut">Set up a new team, change a team\u2019s name, colors or roster, or delete or leave a team on the Team Maintenance tab.</p><div class="acts"><button data-a="tab" data-v="maint">Team Maintenance</button></div></section></div>`;
+}
+// ----- Team Maintenance: edit any team you can edit, set up new ones, delete or leave -----
+let MT={id:undefined,d:null,loadedFor:undefined};
+function roleOfDoc(t){const u=CL.user||{};return t.owner===u.uid?'owner':(t.admins||[]).includes(u.email)?'admin':(t.viewers||[]).includes(u.email)?'viewer':'scorekeeper'}
+function mtTeams(){
+  const L=(CL.teams&&CL.user)?CL.teams.map(t=>({id:t.id,name:t.name,color:teamColor(t),role:roleOfDoc(t),doc:t})):(S.cloud.myTeams||[]).map(t=>Object.assign({doc:null},t));
+  return L.sort((a,b)=>(b.id===S.cloud.teamId)-(a.id===S.cloud.teamId)||String(a.name).localeCompare(String(b.name)));
+}
+function mtDraft(id){
+  if(!id||id===S.cloud.teamId){const c=S.settings.colors;return{id:S.cloud.teamId||null,open:true,name:S.settings.team||'',short:S.settings.short||'',us:c.us,usNum:c.usNum||'',roster:S.roster.map(r=>({num:String(r.num??''),name:r.name}))}}
+  const t=mtTeams().find(x=>x.id===id);if(!t||!t.doc)return null;
+  let b={};try{b=JSON.parse(t.doc.json||'{}')}catch(e){}
+  return{id,open:false,name:t.doc.name||'',short:b.short||'',us:(b.colors&&b.colors.us)||'#888888',usNum:(b.colors&&b.colors.usNum)||'',roster:(b.roster||[]).map(r=>({num:String(r.num??''),name:r.name}))};
+}
+function mtCapture(){const d=MT.d;if(!d)return;const v=id=>{const e=$('#'+id);return e?e.value:null};
+  if(v('mtName')!==null)d.name=v('mtName').trim();if(v('mtShort')!==null)d.short=v('mtShort').trim();
+  document.querySelectorAll('[data-mtr]').forEach(e=>{const r=d.roster[+e.dataset.mtr];if(r)r[e.dataset.f]=e.value.trim()})}
+function vMaint(){
+  const teams=mtTeams(),editable=teams.filter(t=>t.role!=='viewer');
+  const curOk=!S.cloud.teamId||!CL.user||role()!=='viewer';
+  if(MT.id===undefined||(MT.id&&!editable.some(t=>t.id===MT.id)&&!(MT.id===S.cloud.teamId&&curOk))){MT.id=curOk?(S.cloud.teamId||null):((editable[0]||{}).id);MT.d=null}
+  if(MT.id===undefined&&!curOk)return `<div class="stack"><section class="box"><h2>Team Maintenance</h2><p class="mut">You have view-only access to ${esc(teamName(0))}, so there\u2019s nothing here you can edit.</p></section></div>`;
+  if(!MT.d||MT.loadedFor!==MT.id){MT.d=mtDraft(MT.id);MT.loadedFor=MT.id}
+  const d=MT.d,curRole=S.cloud.teamId?role():'owner';
+  const pick=`<div class="teamlist">${(S.cloud.teamId?[]:[{id:null,name:S.settings.team||'New team',color:S.settings.colors.us,role:'owner'}]).concat(editable).map(t=>`<button class="teamcard pickcard${(t.id||null)===(MT.id||null)?' cur':''}" data-a="mt-pick" data-v="${esc(t.id||'')}" style="--tc:${esc(isHex(t.color)?t.color:'#888')}"><span class="chip big" style="background:${esc(isHex(t.color)?t.color:'#888')}"></span><span class="dn"><b>${esc(t.name)}</b><span class="mut">${ROLE_NAME[t.role]||''}${(t.id||null)===(S.cloud.teamId||null)?' \u00b7 open now':''}</span></span></button>`).join('')}</div>`;
+  const editor=!d?`<p class="flag">${navigator.onLine?'Loading this team\u2026':'Editing a team that isn\u2019t open needs the internet. Open it on the Teams tab, or try again online.'}</p>`:`
+    <div class="form"><label>Team name<input id="mtName" maxlength="30" value="${esc(d.name)}" placeholder="Team name"></label><label>Scoreboard name (optional)<input id="mtShort" maxlength="12" value="${esc(d.short)}" placeholder="Short name"></label></div>
+    <h3>Jersey color</h3><div class="sw">${SWATCH.map(([h,n])=>`<button style="background:${h}" class="${String(d.us).toLowerCase()===h?'on':''}" data-a="mt-color" data-v="${h}" title="${n}" aria-label="${n}"></button>`).join('')}</div>
+    <h3>Number color</h3><div class="sw"><button class="${!d.usNum?'on':''} autosw" data-a="mt-num" data-v="">Auto</button>${['#ffffff','#111111','#f2a900','#c8102e','#0b62c4'].map(h=>`<button style="background:${h}" class="${String(d.usNum).toLowerCase()===h?'on':''}" data-a="mt-num" data-v="${h}" aria-label="${h}"></button>`).join('')}</div>
+    <h3>Roster <small class="mut">${d.roster.length} player${d.roster.length===1?'':'s'}</small></h3>
+    <ul class="pl mtroster">${d.roster.map((r,i)=>`<li><input data-mtr="${i}" data-f="num" value="${esc(r.num)}" inputmode="numeric" maxlength="3" style="width:64px" aria-label="Number"><input data-mtr="${i}" data-f="name" value="${esc(r.name)}" style="flex:1" aria-label="Name"><button data-a="mt-rm" data-v="${i}">Remove</button></li>`).join('')||'<li class="mut">No players yet.</li>'}</ul>
+    <div class="acts"><input id="mtNum" placeholder="#" inputmode="numeric" maxlength="3" style="width:64px;flex:none"><input id="mtNew" placeholder="Player name" style="flex:1"><button data-a="mt-add">Add player</button></div>
+    <div class="acts" style="margin-top:12px"><button class="pri" data-a="mt-save">Save changes</button><button data-a="mt-reset">Undo changes</button></div>
+    <p class="mut">${d.open?'This is the open team: saving also updates Game Setup. New players join the current game; removed players leave it unless they already have stats in it.':'This team isn\u2019t open on this device. Saving updates it for everyone; its public page picks up the new name or colors the next time it\u2019s opened for scoring.'}</p>`;
+  const owned=teams.filter(t=>t.role==='owner'),leavable=teams.filter(t=>t.role!=='owner');
+  return `<div class="stack">
+    <section class="box"><h2>Edit a team <small>teams where you\u2019re owner, co-owner or scorekeeper</small></h2>${pick}<div style="margin-top:12px">${editor}</div></section>
     <section class="box"><h2>New team</h2><p>Starting a JV, girls or other team? It gets its own roster, season, staff and public page.</p>
-      <ol class="mut steps"><li>Tap <b>Set up a new team</b>. A blank scorebook opens on Game Setup.</li><li>Enter the team name, colors and roster.</li><li>On the Data tab, tap <b>Create a team space from this device</b>. You become its owner.</li></ol>
-      <div class="acts"><button class="pri" data-a="cl-newteam">Set up a new team</button></div></section></div>`;
+      <ol class="mut steps"><li>Tap <b>Set up a new team</b>. A blank scorebook opens on Game Setup.</li><li>Enter the team name, colors and roster (here or on Game Setup).</li><li>On the Data tab, tap <b>Create a team space from this device</b>. You become its owner.</li></ol>
+      <div class="acts"><button class="pri" data-a="cl-newteam">Set up a new team</button>${S.cloud.teamId?'':'<button data-a="cl-cancelnew">Cancel this new team</button>'}</div></section>
+    ${owned.length?`<section class="box"><h2>Delete a team <small>owners only</small></h2><p class="mut">Permanently deletes the team space for everyone: season, games, box scores, archived seasons, opponents, staff list and public page. To keep its stats, archive the season or export the Game Log first.</p>
+      <ul class="pl">${owned.map(t=>`<li><span><b>${esc(t.name)}</b></span><button class="acc" data-a="cl-delete-team" data-v="${esc(t.id)}">Delete\u2026</button></li>`).join('')}</ul></section>`:''}
+    ${leavable.length?`<section class="box"><h2>Leave a team</h2><p class="mut">Takes you off its staff list on every device. The team and its data stay.</p>
+      <ul class="pl">${leavable.map(t=>`<li><span><b>${esc(t.name)}</b> <span class="mut">${ROLE_NAME[t.role]||''}</span></span><button data-a="cl-leave-team" data-v="${esc(t.id)}">Leave</button></li>`).join('')}</ul></section>`:''}
+  </div>`;
+}
+async function mtSave(){
+  mtCapture();const d=MT.d;if(!d)return;
+  if(!d.name)return toast('Give the team a name.',true);
+  const roster=d.roster.filter(r=>r.name).map(r=>({num:r.num,name:r.name}));
+  const names=roster.map(r=>r.name.toLowerCase());if(new Set(names).size!==names.length)return toast('Two players have the same name. Make each name different.',true);
+  if(d.open){
+    const s=S.settings;s.team=d.name;s.short=d.short;if(isHex(d.us))s.colors.us=d.us;s.colors.usNum=d.usNum||'';
+    S.roster=roster;
+    const keep=new Set(names),t=S.g.t[0];
+    t.players=t.players.filter(p=>keep.has(String(p.name).toLowerCase())||(t.st[p.id]||[]).some(r=>r.some(v=>v)));
+    for(const p of t.players){const r=roster.find(x=>x.name.toLowerCase()===String(p.name).toLowerCase());if(r)p.num=r.num}
+    rosterToGame();const v=VIEW;VIEW=null;sync(0);VIEW=v;save();MT.d=null;render();toast('Saved.');return;
+  }
+  if(!CL.api||!navigator.onLine)return toast('Saving a team that isn\u2019t open needs the internet.',true);
+  const t=mtTeams().find(x=>x.id===d.id);let b={};try{b=JSON.parse((t&&t.doc&&t.doc.json)||'{}')}catch(e){}
+  b.short=d.short;b.colors=Object.assign({},b.colors||{},{us:d.us,usNum:d.usNum||''});b.roster=roster;
+  const json=JSON.stringify(b);
+  try{await CL.api.set(['teams',d.id],{name:d.name,json,updatedAt:Date.now(),by:DEVICE},true)}catch(e){return toast('Couldn\u2019t save: '+friendlyErr(e),true)}
+  if(t&&t.doc){t.doc.name=d.name;t.doc.json=json}
+  try{const k=bookKey(d.id),B=JSON.parse(localStorage.getItem(k)||'null');if(B){B.settings.team=d.name;B.settings.short=d.short;B.settings.colors.us=d.us;B.settings.colors.usNum=d.usNum||'';B.roster=roster;localStorage.setItem(k,JSON.stringify(B))}}catch(e){}
+  cacheTeams(CL.teams);MT.d=null;render();toast(d.name+' saved.');
 }
 async function switchTo(teamId,name,opt={}){
   if(teamId&&!onDevice(teamId)&&!navigator.onLine)return toast('Opening this team on this device the first time needs the internet.',true);
@@ -679,19 +745,24 @@ async function cloudAction1(a,v){
       return switchTo(otherBook(),'',{discard:true})}
     if(a==='cl-forget-book'){const t=(S.cloud.myTeams||[]).find(x=>x.id===v)||{name:'this team'};if(!await ask('Remove from this device','Remove '+esc(t.name)+'\u2019s copy from this device? Everything stays in its team space online; opening it again downloads it.','Remove'))return;
       try{localStorage.removeItem(bookKey(v))}catch(e){}render();toast('Removed from this device.');return}
-    if(a==='cl-leave-team'){if(role()==='owner')return toast('The owner can\u2019t leave. Hand over ownership (Make owner) or delete the team.',true);
-      if(!await ask('Leave team','Leave '+esc(CL.team||teamName(0))+'? You lose access on every device until an owner adds you again. Its data stays with the team.','Leave team','Cancel',true))return;
-      const me=CL.user.email;await api.set(teamPath(),{members:CL.members.filter(m=>m!==me),viewers:CL.viewers.filter(m=>m!==me),admins:CL.admins.filter(m=>m!==me),updatedAt:Date.now(),by:DEVICE},true);
-      S.cloud.myTeams=(S.cloud.myTeams||[]).filter(t=>t.id!==S.cloud.teamId);cloudStop();return switchTo(otherBook(),'',{discard:true})}
-    if(a==='cl-delete-team'){if(role()!=='owner')return toast('Only the owner can delete a team.',true);
-      const nm=CL.team||teamName(0),typed=await askText('Delete team','<p>This permanently deletes <b>'+esc(nm)+'</b> for everyone: its season, every saved game and box score, archived seasons, opponents, staff list and public page. Devices keep nothing synced. <b>This can\u2019t be undone.</b></p><p class="mut">Export the season Game Log or save a backup first if you might need it. Type the team name to confirm:</p>','Delete forever',nm);
+    if(a==='cl-leave-team'){const id=v||S.cloud.teamId,t=mtTeams().find(x=>x.id===id),nm=(t&&t.name)||CL.team||teamName(0);
+      if(t&&t.role==='owner')return toast('The owner can\u2019t leave. Hand over ownership (Make owner) or delete the team.',true);
+      if(!await ask('Leave team','Leave '+esc(nm)+'? You lose access on every device until an owner adds you again. Its data stays with the team.','Leave team','Cancel',true))return;
+      const doc=id===S.cloud.teamId?{members:CL.members,viewers:CL.viewers,admins:CL.admins}:(t&&t.doc)||{};const me=CL.user.email;
+      try{await api.set(['teams',id],{members:(doc.members||[]).filter(m=>m!==me),viewers:(doc.viewers||[]).filter(m=>m!==me),admins:(doc.admins||[]).filter(m=>m!==me),updatedAt:Date.now(),by:DEVICE},true)}catch(e){return toast('Couldn\u2019t leave: '+friendlyErr(e),true)}
+      S.cloud.myTeams=(S.cloud.myTeams||[]).filter(x=>x.id!==id);if(CL.teams)CL.teams=CL.teams.filter(x=>x.id!==id);try{localStorage.removeItem(bookKey(id))}catch(e){}
+      if(id===S.cloud.teamId){cloudStop();return switchTo(otherBook(),'',{discard:true})}saveLocal();MT.id=undefined;render();toast('You left '+nm+'.');return}
+    if(a==='cl-delete-team'){const id=v||S.cloud.teamId,t=mtTeams().find(x=>x.id===id)||{},isCur=id===S.cloud.teamId;
+      if((isCur?role():t.role)!=='owner')return toast('Only the owner can delete a team.',true);
+      const nm=(isCur?(CL.team||teamName(0)):t.name)||'this team',typed=await askText('Delete team','<p>This permanently deletes <b>'+esc(nm)+'</b> for everyone: its season, every saved game and box score, archived seasons, opponents, staff list and public page. <b>This can\u2019t be undone.</b></p><p class="mut">Export the season Game Log or save a backup first if you might need it. Type the team name to confirm:</p>','Delete forever',nm);
       if(typed===null)return;if(typed.toLowerCase()!==String(nm).toLowerCase())return toast('The name didn\u2019t match, so nothing was deleted.',true);
-      toast('Deleting\u2026');const tp=teamPath();
-      try{for(const sub of ['games','opponents','live','requests']){const docs=await api.listCol([...tp,sub]);for(const d of docs)await api.del([...tp,sub,d.id])}
+      toast('Deleting\u2026');const tp=['teams',id],pub=isCur?CL.pubId:(t.doc&&t.doc.pubId);
+      try{for(const sub of ['games','opponents','live','requests']){const docs=await api.listCol([...tp,sub]);for(const x of docs)await api.del([...tp,sub,x.id])}
         const seasons=await api.listCol([...tp,'seasons']);for(const ss of seasons){const gs=await api.listCol([...tp,'seasons',ss.id,'games']);for(const g of gs)await api.del([...tp,'seasons',ss.id,'games',g.id]);await api.del([...tp,'seasons',ss.id])}
-        await pubDelete(CL.pubId);await api.del(tp)}
+        await pubDelete(pub);await api.del(tp)}
       catch(e){return toast('Deleting stopped: '+friendlyErr(e)+' Try again; what was already deleted stays deleted.',true)}
-      S.cloud.myTeams=(S.cloud.myTeams||[]).filter(t=>t.id!==S.cloud.teamId);cloudStop();toast(nm+' deleted.');return switchTo(otherBook(),'',{discard:true})}
+      S.cloud.myTeams=(S.cloud.myTeams||[]).filter(x=>x.id!==id);if(CL.teams)CL.teams=CL.teams.filter(x=>x.id!==id);try{localStorage.removeItem(bookKey(id))}catch(e){}
+      toast(nm+' deleted.');if(isCur){cloudStop();return switchTo(otherBook(),'',{discard:true})}saveLocal();MT.id=undefined;render();return}
     if(a==='cl-archive'){return archiveSeason()}
     if(a==='cl-pub-copy'){const url=pubUrl(CL.pubId);try{await navigator.clipboard.writeText(url);toast('Link copied.')}catch(e){const i=$('#clPubUrl');if(i){i.focus();i.select()}toast('Select the link and copy it.')}return}
     if(a==='cl-remove'){if(v===CL.user.email)return toast('You can\'t remove yourself here. Ask another co-owner, or use Stop syncing this device.',true);
@@ -1350,7 +1421,7 @@ function render(){
   for(const b of document.querySelectorAll('#tabs [data-a=tab]'))b.classList.toggle('on',b.dataset.v===S.ui.tab);
   const m=$('#main');
   document.body.classList.toggle('viewing',!!VIEW);try{reqBadge()}catch(e){}
-  m.innerHTML=viewBar()+({score:vScore,detail:vDetail,game:vGame,summary:vSummary,season:vSeason,data:vData,teams:vTeams}[S.ui.tab]||vScore)();
+  m.innerHTML=viewBar()+({score:vScore,detail:vDetail,game:vGame,summary:vSummary,season:vSeason,data:vData,teams:vTeams,maint:vMaint}[S.ui.tab]||vScore)();
 }
 function viewBar(){
   if(!VIEW)return '';
@@ -1767,6 +1838,17 @@ document.addEventListener('click',e=>{
   if(a==='viewexit'){stopWatch();VIEW=null;render();scrollTo(0,0);return}
   if(a==='viewgame'){const x=(ARCH?ARCH.log:S.log).find(y=>y.id===v);if(!x||!x.box)return;stopWatch();VIEW={kind:'saved',team:x.box.team,short:x.box.short,g:hydrate(x.box.g),label:(ARCH?ARCH.name+': ':'')+'Game '+x.game+' box score, '+fmtDate(x.date)+(x.ha==='Away'?' at ':' vs ')+x.opp};S.ui.tab='summary';S.ui.sumPer=-1;render();scrollTo(0,0);return}
   if(VIEW&&!['tab','team','edteam','edper','sumper','theme'].includes(a)){toast('View only. Tap Back to my game to keep scoring.',true);return}
+  if(a.startsWith('mt-')){
+    if(a==='mt-pick'){mtCapture();MT.id=v||null;MT.d=null;render();return}
+    mtCapture();const d=MT.d;if(!d&&a!=='mt-reset')return;
+    if(a==='mt-color'){d.us=v;render();return}
+    if(a==='mt-num'){d.usNum=v;render();return}
+    if(a==='mt-rm'){d.roster.splice(+v,1);render();return}
+    if(a==='mt-add'){const num=($('#mtNum').value||'').trim(),nm=($('#mtNew').value||'').trim();if(!nm)return toast('Type the player\u2019s name.',true);
+      if(d.roster.length>=15)return toast('15 players is the limit.',true);d.roster.push({num,name:nm});render();setTimeout(()=>{const e=$('#mtNum');if(e)e.focus()},30);return}
+    if(a==='mt-reset'){MT.d=null;render();return}
+    if(a==='mt-save'){mtSave();return}
+    return}
   if(a==='arch-open'){openArchive(v);return}
   if(a==='arch-close'){ARCH=null;render();return}
   if(ARCH&&['delgame'].includes(a))return toast('Past seasons are read only.',true);
