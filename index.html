@@ -165,6 +165,7 @@ h3{font-size:16px;margin:16px 0 8px}
 .acts>*{flex:1 1 auto}
 .pri{background:var(--ink);color:var(--card);border-color:var(--ink)}
 .acc{background:var(--acc);color:var(--accInk);border-color:var(--acc)}
+.danger{background:#c42b2b;color:#fff;border-color:#c42b2b;font-weight:700}
 .tog{display:flex;align-items:center;gap:10px;font-size:15px;min-height:44px;cursor:pointer}
 .tog input{width:26px;height:26px;min-height:0}
 .hist{list-style:none;margin:0;padding:0;font-size:14px;max-height:260px;overflow:auto}
@@ -430,7 +431,7 @@ function vMaint(){
     <section class="box"><h2>New team</h2><p>Starting a JV, girls or other team? It gets its own roster, season, staff and public page.</p>
       ${MT.id==='__new'?'<p class="mut">The new team form is open above.</p>':`<p class="mut">Opens a form above for the team\u2019s name, colors and roster. Nothing changes until you tap Create team.</p><div class="acts"><button class="pri" data-a="cl-newteam">Set up a new team</button>${S.cloud.teamId?'':'<button data-a="cl-cancelnew">Discard this unsaved team</button>'}</div>`}</section>
     ${owned.length?`<section class="box"><h2>Delete a team <small>owners only</small></h2><p class="mut">Permanently deletes the team space for everyone: season, games, box scores, archived seasons, opponents, staff list and public page. To keep its stats, archive the season or export the Game Log first.</p>
-      <ul class="pl">${owned.map(t=>`<li><span><b>${esc(t.name)}</b></span><button class="acc" data-a="cl-delete-team" data-v="${esc(t.id)}">Delete\u2026</button></li>`).join('')}</ul></section>`:''}
+      <ul class="pl">${owned.map(t=>`<li><span><b>${esc(t.name)}</b></span><button class="danger" data-a="cl-delete-team" data-v="${esc(t.id)}">Delete\u2026</button></li>`).join('')}</ul></section>`:''}
     ${leavable.length?`<section class="box"><h2>Leave a team</h2><p class="mut">Takes you off its staff list on every device. The team and its data stay.</p>
       <ul class="pl">${leavable.map(t=>`<li><span><b>${esc(t.name)}</b> <span class="mut">${ROLE_NAME[t.role]||''}</span></span><button data-a="cl-leave-team" data-v="${esc(t.id)}">Leave</button></li>`).join('')}</ul></section>`:''}
   </div>`;
@@ -1093,7 +1094,7 @@ let modalCb=null;
 function modal(html,cb){$('#dlg').innerHTML=html;$('#modal').classList.add('on');modalCb=cb||null;const f=$('#dlg [autofocus]');if(f)setTimeout(()=>f.focus(),30)}
 function closeModal(){$('#modal').classList.remove('on');$('#dlg').innerHTML='';modalCb=null}
 function ask(title,text,yes='OK',no='Cancel',danger){
-  return new Promise(res=>{modal(`<h3>${esc(title)}</h3><p>${text}</p><div class="acts"><button data-m="no">${esc(no)}</button><button class="${danger?'acc':'pri'}" data-m="yes">${esc(yes)}</button></div>`,v=>{closeModal();res(v==='yes')})});
+  return new Promise(res=>{modal(`<h3>${esc(title)}</h3><p>${text}</p><div class="acts"><button data-m="no">${esc(no)}</button><button class="${danger?'danger':'pri'}" data-m="yes">${esc(yes)}</button></div>`,v=>{closeModal();res(v==='yes')})});
 }
 function askText(title,html,yes,placeholder,value){return new Promise(res=>{modal(`<h3>${esc(title)}</h3>${html}<input id="askIn" autofocus style="width:100%;margin:6px 0 10px" placeholder="${esc(placeholder||'')}" value="${esc(value||'')}"><div class="acts"><button data-m="no">Cancel</button><button class="pri" data-m="yes">${esc(yes)}</button></div>`,v=>{const t=(($('#askIn')||{}).value||'').trim();closeModal();res(v==='yes'?t:null)})})}
 function info(title,html){return new Promise(res=>modal(`<h3>${esc(title)}</h3>${html}<div class="acts"><button class="pri" data-m="ok">OK</button></div>`,()=>{closeModal();res()}))}
