@@ -75,7 +75,8 @@ input,select{min-height:48px;font-size:16px;border:1px solid var(--line);border-
   <button data-a="tab" data-v="season">Season</button>
   <button data-a="tab" data-v="data">Data</button>
   <button data-a="tab" data-v="game">Game Setup</button>
-  <span class="sp"></span><span class="st" id="saved"></span>
+  <button data-a="tab" data-v="teams">Teams</button>
+  <span class="sp"></span><span class="st" id="saved"></span><a class="homelink" href="#home" title="The public homepage">⌂ Homepage</a>
 </nav>
 
 <style>
@@ -229,6 +230,15 @@ a.btn{display:inline-flex;align-items:center;justify-content:center;min-height:4
 .dirteam .dn{display:flex;flex-direction:column;flex:1;min-width:0}.dirteam .dn b{font-size:17px}
 .livebadge{display:inline-flex;align-items:center;gap:2px;font-weight:800;font-size:13px;color:#e03131}
 a.btn.pri{background:var(--ink);color:var(--card);border-color:var(--ink)}
+.teamlist{display:grid;gap:8px}
+.teamcard{display:flex;align-items:center;gap:12px;padding:12px 14px;border:1px solid var(--line);border-left:6px solid var(--tc);border-radius:14px;background:var(--card)}
+.teamcard.cur{box-shadow:0 0 0 2px var(--tc) inset}
+.teamcard .dn{display:flex;flex-direction:column;flex:1;min-width:0}.teamcard .dn b{font-size:18px}
+.teamcard .tag{font-weight:700;font-size:13px;padding:4px 10px;border-radius:999px;background:var(--line)}
+.chip.big{width:22px;height:22px}
+ol.steps{margin:6px 0 10px 18px;padding:0;line-height:1.6}
+button.linkbtn{border:0;background:none;padding:0;min-height:0;color:inherit;text-decoration:underline;font:inherit;cursor:pointer}
+.homelink{flex:none;margin-left:10px;padding:6px 12px;border:1px solid var(--line);border-radius:999px;color:inherit;text-decoration:none;font-weight:600;font-size:14px;white-space:nowrap}
 .viewbar{display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap;background:var(--warnbg);border:1px solid var(--warnline);border-radius:12px;padding:8px 12px;margin-bottom:10px;font-size:15px}
 .viewbar button{min-height:40px}
 body.viewing #main button:not(.viewbar button):not(.seg button):not([data-a=viewgame]){opacity:.4}
@@ -350,12 +360,34 @@ function saveLocal(){
 // Each team keeps its own scorebook on this device. The open one lives under KEY; the others are put
 // aside under 'scorebook-book-<team space id>' (or '-local' for one not linked to a team space yet).
 const bookKey=id=>'scorebook-book-'+(id||'local');
+function teamColor(t){try{const c=JSON.parse(t.json||'{}').colors;return isHex(c&&c.us)?c.us:''}catch(e){return ''}}
+function cacheTeams(list){const u=CL.user||{};S.cloud.myTeams=(list||[]).map(t=>({id:t.id,name:t.name,color:teamColor(t),
+  role:t.owner===u.uid?'owner':(t.admins||[]).includes(u.email)?'admin':(t.viewers||[]).includes(u.email)?'viewer':'scorekeeper'}));saveLocal()}
+const onDevice=id=>{try{return id===S.cloud.teamId||localStorage.getItem(bookKey(id))!==null}catch(e){return false}};
+function vTeams(){
+  const live=CL.teams&&CL.user?CL.teams.map(t=>({id:t.id,name:t.name,color:teamColor(t),role:t.owner===CL.user.uid?'owner':(t.admins||[]).includes(CL.user.email)?'admin':(t.viewers||[]).includes(CL.user.email)?'viewer':'scorekeeper'})):null;
+  const list=(live||S.cloud.myTeams||[]).slice().sort((a,b)=>(b.id===S.cloud.teamId)-(a.id===S.cloud.teamId)||String(a.name).localeCompare(String(b.name)));
+  const curLocal=!S.cloud.teamId;
+  const card=t=>{const cur=t.id===S.cloud.teamId,col=isHex(t.color)?t.color:'#888',here=onDevice(t.id);
+    return `<div class="teamcard${cur?' cur':''}" style="--tc:${esc(col)}"><span class="chip big" style="background:${esc(col)}"></span>
+      <span class="dn"><b>${esc(t.name)}</b><span class="mut">${ROLE_NAME[t.role]||''}${cur?' \u00b7 open now':here?' \u00b7 on this device':' \u00b7 downloads when opened'}</span></span>
+      ${cur?'<span class="tag">Open</span>':`<button class="pri" data-a="cl-switch" data-v="${esc(t.id+'|'+t.name)}">Open</button>`}</div>`};
+  return `<div class="stack">
+    <section class="box"><h2>Your teams <small>${esc(S.cloud.authEmail||'')}</small></h2>
+      ${curLocal?`<div class="teamcard cur" style="--tc:${esc(S.settings.colors.us)}"><span class="chip big" style="background:${esc(S.settings.colors.us)}"></span><span class="dn"><b>${esc(S.settings.team||'New team')}</b><span class="mut">open now \u00b7 not in a team space yet</span></span><button data-a="tab" data-v="data">Create its team space</button></div>`:''}
+      ${list.length?`<div class="teamlist">${list.map(card).join('')}</div>`:'<p class="mut">No teams yet. Set one up below, or ask a team\u2019s owner to add your email.</p>'}
+      <p class="mut">Teams follow your account: sign in on any device to see the same list. Each team keeps its own scorebook on this device, so they never mix, and a team you\u2019ve opened here works offline.${live?'':' (Showing the list saved on this device; it refreshes when you\u2019re online.)'}</p></section>
+    <section class="box"><h2>New team</h2><p>Starting a JV, girls or other team? It gets its own roster, season, staff and public page.</p>
+      <ol class="mut steps"><li>Tap <b>Set up a new team</b>. A blank scorebook opens on Game Setup.</li><li>Enter the team name, colors and roster.</li><li>On the Data tab, tap <b>Create a team space from this device</b>. You become its owner.</li></ol>
+      <div class="acts"><button class="pri" data-a="cl-newteam">Set up a new team</button></div></section></div>`;
+}
 async function switchTo(teamId,name){
+  if(teamId&&!onDevice(teamId)&&!navigator.onLine)return toast('Opening this team on this device the first time needs the internet.',true);
   // finish sending this team's latest changes first (up to 6 seconds; anything left goes next time it's opened)
   if(cloudOn()){clearTimeout(CL.pushT);toast('Saving to the team space\u2026');try{await Promise.race([pushChanges(),new Promise(r=>setTimeout(r,6000))])}catch(e){}}
   saveLocal();
   try{localStorage.setItem(bookKey(S.cloud.teamId),JSON.stringify(S))}catch(e){toast('Could not keep this team on the device: '+e.message,true);return}
-  const dev={config:S.cloud.config||BUILTIN_CFG,off:false,authEmail:S.cloud.authEmail||null,requested:S.cloud.requested||{}},theme=S.settings.colors.theme;
+  const dev={config:S.cloud.config||BUILTIN_CFG,off:false,authEmail:S.cloud.authEmail||null,requested:S.cloud.requested||{},myTeams:S.cloud.myTeams||[]},theme=S.settings.colors.theme;
   let N=null;if(teamId)try{N=JSON.parse(localStorage.getItem(bookKey(teamId)))}catch(e){}
   if(!N){N=fresh();N.ui.welcomed=true;N.ui.tab=teamId?'score':'game';if(name)N.settings.team=name;N.cloud.hashes={}}
   N.cloud=Object.assign(N.cloud||{},dev,{teamId:teamId||null,live:false});N.settings.colors.theme=theme;
@@ -437,7 +469,7 @@ async function cloudStart(){
     if(!u.verified)return setStatus('verify');
     if(S.cloud.teamId)cloudConnect();else{setStatus('noteam');loadTeams()}});
 }
-async function loadTeams(){try{CL.teams=await CL.api.myTeams(CL.user.email)}catch(e){CL.teams=[];CL.err=e.message}
+async function loadTeams(){try{CL.teams=await CL.api.myTeams(CL.user.email);cacheTeams(CL.teams)}catch(e){CL.teams=[];CL.err=e.message}
   try{CL.dir=await CL.api.listCol(['directory'])}catch(e){CL.dir=[]}if(S.ui.tab==='data')render()}
 function cloudStop(){CL.reqs=[];CL.reqMap={};try{reqBadge()}catch(e){}for(const u of CL.unsub)try{u()}catch(e){}CL.unsub=[];stopWatch()}
 function cloudConnect(){
@@ -447,7 +479,7 @@ function cloudConnect(){
   CL.unsub.push(CL.api.watchCol([...tp,'opponents'],ch=>onOpps(ch),fail));
   CL.unsub.push(CL.api.watchCol([...tp,'games'],ch=>onGames(ch),fail));
   CL.reqMap={};CL.reqs=[];CL.reqFirst=true;CL.cleared=null;
-  CL.api.myTeams(CL.user.email).then(t=>{CL.teams=t;if(S.ui.tab==='data')softRender()}).catch(()=>{});
+  CL.api.myTeams(CL.user.email).then(t=>{CL.teams=t;cacheTeams(t);if(S.ui.tab==='data'||S.ui.tab==='teams')softRender()}).catch(()=>{});
   CL.unsub.push(CL.api.watchDoc([...tp,'live','cleared'],d=>{try{CL.cleared=d&&d.json?Object.assign(JSON.parse(d.json),{at:d.at}):null}catch(e){CL.cleared=null}if(S.ui.tab==='game')softRender()},()=>{}));
   CL.unsub.push(CL.api.watchCol([...tp,'requests'],ch=>onReqs(ch),()=>{}));
   CL.unsub.push(CL.api.watchDoc(['site','home'],d=>{CL.site=d||{};if(S.ui.tab==='data')softRender()},()=>{}));   // only the owner may read requests; others get a quiet refusal
@@ -673,8 +705,7 @@ function cloudBox(){
       <p class="mut">The live game appears there while a scorekeeper has live sharing on, updated about every 3 seconds. Season stats update when a game is saved.</p>`
     :isOwner?`<p class="mut">A link anyone can open without an account: record, season stats, box scores and the live game, with players by jersey number only (no names).</p><div class="acts"><button data-a="cl-pub-on">Make a public team page</button></div>`:'<p class="mut">Off. The owner can turn it on.</p>';
   return `<section class="box">${head}<p>${st==='error'||CL.err?`<b class="flag">${esc(CL.err)}</b>`:st==='connecting'?'Connecting…':navigator.onLine?`<b class="okc">✓ Synced</b>${when?' (last change '+when+')':''}`:'<b>Offline.</b> Changes are kept and sync when the device is back online.'}</p>
-    ${(()=>{const L=(CL.teams||[]);if(!L.length)return '';return `<h3>Your teams</h3><ul class="pl">${L.map(t=>{const cur=t.id===S.cloud.teamId;return `<li class="mem"><span class="who"><b>${esc(t.name)}</b>${cur?' <span class="mut">\u00b7 open now</span>':''}</span>${cur?'':`<span class="memacts"><button class="pri" data-a="cl-switch" data-v="${esc(t.id+'|'+t.name)}">Switch to ${esc(t.name)}</button></span>`}</li>`}).join('')}</ul>
-      <div class="acts"><button data-a="cl-newteam">Set up another team</button></div><p class="mut">Teams follow your account: sign in on any device to see them. Each team keeps its own scorebook on this device, so they never mix and each works offline.</p>`})()}
+    ${(CL.teams||[]).length>1?`<p class="mut">You're on ${CL.teams.length} teams. Switch or set up a team on the <button class="linkbtn" data-a="tab" data-v="teams">Teams tab</button>.</p>`:''}
     <p class="mut">Team space <b>${esc(CL.team||teamName(0))}</b> \u00b7 signed in as ${esc(u.email)} · your access: <b>${ROLE_NAME[r]||''}</b> · ${S.log.length} saved games, ${S.opps.length} saved opponents</p>
     ${CL.transferTo&&CL.transferTo===u.email?`<div class="viewbar"><span><b>${esc(CL.ownerEmail||'The owner')}</b> offers you ownership of this team space.</span><button class="pri" data-a="cl-transfer-accept">Accept ownership</button></div>`:''}
     ${ro?'<p class="flag" style="font-weight:600">View only: you see the team’s season and live game, but changes made on this device are not shared. Ask the owner if you need to keep score.</p>':''}
@@ -1279,7 +1310,7 @@ function render(){
   for(const b of document.querySelectorAll('#tabs [data-a=tab]'))b.classList.toggle('on',b.dataset.v===S.ui.tab);
   const m=$('#main');
   document.body.classList.toggle('viewing',!!VIEW);try{reqBadge()}catch(e){}
-  m.innerHTML=viewBar()+({score:vScore,detail:vDetail,game:vGame,summary:vSummary,season:vSeason,data:vData}[S.ui.tab]||vScore)();
+  m.innerHTML=viewBar()+({score:vScore,detail:vDetail,game:vGame,summary:vSummary,season:vSeason,data:vData,teams:vTeams}[S.ui.tab]||vScore)();
 }
 function viewBar(){
   if(!VIEW)return '';
