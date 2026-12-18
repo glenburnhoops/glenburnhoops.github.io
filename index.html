@@ -347,6 +347,21 @@ function saveLocal(){
   try{localStorage.setItem(KEY,JSON.stringify(S));const e=$('#saved');e.dataset.local='Saved on this device '+new Date().toLocaleTimeString([], {hour:'numeric',minute:'2-digit'});showSaved()}
   catch(e){toast('Could not save on this device: '+e.message,true)}
 }
+// Each team keeps its own scorebook on this device. The open one lives under KEY; the others are put
+// aside under 'scorebook-book-<team space id>' (or '-local' for one not linked to a team space yet).
+const bookKey=id=>'scorebook-book-'+(id||'local');
+async function switchTo(teamId,name){
+  // finish sending this team's latest changes first (up to 6 seconds; anything left goes next time it's opened)
+  if(cloudOn()){clearTimeout(CL.pushT);toast('Saving to the team space\u2026');try{await Promise.race([pushChanges(),new Promise(r=>setTimeout(r,6000))])}catch(e){}}
+  saveLocal();
+  try{localStorage.setItem(bookKey(S.cloud.teamId),JSON.stringify(S))}catch(e){toast('Could not keep this team on the device: '+e.message,true);return}
+  const dev={config:S.cloud.config||BUILTIN_CFG,off:false,authEmail:S.cloud.authEmail||null,requested:S.cloud.requested||{}},theme=S.settings.colors.theme;
+  let N=null;if(teamId)try{N=JSON.parse(localStorage.getItem(bookKey(teamId)))}catch(e){}
+  if(!N){N=fresh();N.ui.welcomed=true;N.ui.tab=teamId?'score':'game';if(name)N.settings.team=name;N.cloud.hashes={}}
+  N.cloud=Object.assign(N.cloud||{},dev,{teamId:teamId||null,live:false});N.settings.colors.theme=theme;
+  localStorage.setItem(KEY,JSON.stringify(N));
+  location.replace(location.pathname+'#app');location.reload();
+}
 function save(){for(const x of S.log)if(!x.id)x.id=newGameId();saveLocal();schedulePush()}
 try{navigator.storage&&navigator.storage.persist&&navigator.storage.persist()}catch(e){}
 
@@ -356,7 +371,7 @@ let VIEW=null;const EMPTY_G=freshGame();
 // changes are compared with what was last synced (by fingerprint) and only the differences are sent.
 const FB='https://www.gstatic.com/firebasejs/13.4.0/';
 const DEVICE=(()=>{try{let d=localStorage.getItem('scorebook-device');if(!d){d=Math.random().toString(36).slice(2,10);localStorage.setItem('scorebook-device',d)}return d}catch(e){return 'dev'+Math.random().toString(36).slice(2,6)}})();
-const CL={admins:[],ownerEmail:'',transferTo:'',site:null,reqs:[],reqMap:{},reqFirst:true,dir:null,listed:false,viewers:[],pubId:null,pubLiveT:null,pubLiveHash:'',pend:{},retryT:null,api:null,state:'off',err:'',user:null,teams:null,unsub:[],team:null,members:[],owner:null,first:{},cloudGames:{},cloudOpps:{},pushT:null,liveT:null,liveHash:'',inflight:0,lastSync:null,watchUnsub:null};
+const CL={cleared:null,admins:[],ownerEmail:'',transferTo:'',site:null,reqs:[],reqMap:{},reqFirst:true,dir:null,listed:false,viewers:[],pubId:null,pubLiveT:null,pubLiveHash:'',pend:{},retryT:null,api:null,state:'off',err:'',user:null,teams:null,unsub:[],team:null,members:[],owner:null,first:{},cloudGames:{},cloudOpps:{},pushT:null,liveT:null,liveHash:'',inflight:0,lastSync:null,watchUnsub:null};
 const hsh=s=>{let h=5381;for(let i=0;i<s.length;i++)h=((h<<5)+h+s.charCodeAt(i))|0;return (h>>>0).toString(36)+'.'+s.length};
 const oppKey=name=>String(name).toLowerCase().replace(/[^a-z0-9]+/g,'-').replace(/^-+|-+$/g,'')||'opponent';
 const newGameId=()=>'g'+Date.now().toString(36)+Math.random().toString(36).slice(2,6);
@@ -431,7 +446,9 @@ function cloudConnect(){
   CL.unsub.push(CL.api.watchDoc(tp,d=>onTeamDoc(d),fail));
   CL.unsub.push(CL.api.watchCol([...tp,'opponents'],ch=>onOpps(ch),fail));
   CL.unsub.push(CL.api.watchCol([...tp,'games'],ch=>onGames(ch),fail));
-  CL.reqMap={};CL.reqs=[];CL.reqFirst=true;
+  CL.reqMap={};CL.reqs=[];CL.reqFirst=true;CL.cleared=null;
+  CL.api.myTeams(CL.user.email).then(t=>{CL.teams=t;if(S.ui.tab==='data')softRender()}).catch(()=>{});
+  CL.unsub.push(CL.api.watchDoc([...tp,'live','cleared'],d=>{try{CL.cleared=d&&d.json?Object.assign(JSON.parse(d.json),{at:d.at}):null}catch(e){CL.cleared=null}if(S.ui.tab==='game')softRender()},()=>{}));
   CL.unsub.push(CL.api.watchCol([...tp,'requests'],ch=>onReqs(ch),()=>{}));
   CL.unsub.push(CL.api.watchDoc(['site','home'],d=>{CL.site=d||{};if(S.ui.tab==='data')softRender()},()=>{}));   // only the owner may read requests; others get a quiet refusal
 }
@@ -454,6 +471,7 @@ function onTeamDoc(d){
     if(h.team===undefined||h.team===local||!canWrite()){applyTeamBody(d.name,d.json);h.team=hsh(S.settings.team+'|'+teamBody())}
   }else if((d.by!==DEVICE||!canWrite())&&remote!==local){applyTeamBody(d.name,d.json);h.team=hsh(S.settings.team+'|'+teamBody())}
   if(CL.state!=='connected')setStatus('connected');
+  if(!S.g.t[0].players.length&&S.roster.length)rosterToGame();
   saveLocal();softRender();schedulePush();
 }
 function onOpps(changes){
@@ -558,7 +576,8 @@ async function cloudAction1(a,v){
     if(a==='cl-create-team'){
       if(!S.settings.team)return toast('Give your team a name on the Game Setup tab first.',true);
       let mine=[];try{mine=await api.myTeams(CL.user.email)}catch(e){}
-      if(mine.length){const t=mine.find(x=>x.owner===CL.user.uid)||mine[0];
+      const same=mine.filter(x=>String(x.name).trim().toLowerCase()===String(S.settings.team).trim().toLowerCase());
+      if(same.length){const t=same.find(x=>x.owner===CL.user.uid)||same[0];
         const r=await ask('Team space already exists','You already belong to <b>'+esc(t.name)+'</b>'+(mine.length>1?' and '+(mine.length-1)+' other team space'+(mine.length>2?'s':''):'')+'. Join it instead? Anything on this device that isn\'t in it yet is added to it. Make a second team space only for a different team (for example JV).','Join '+esc(t.name),'Make a second one');
         if(r){S.cloud.teamId=t.id;S.cloud.hashes={};saveLocal();cloudConnect();return}
         if(!await ask('Make a second team space','Make a separate team space for '+esc(S.settings.team)+'? Coaches will see both on their Join list.','Make it','Cancel',true))return}
@@ -602,6 +621,8 @@ async function cloudAction1(a,v){
     if(a==='cl-site'){const t=val('siteTitle').slice(0,80),msg=(($('#siteMsg')||{}).value||'').trim().slice(0,1000);
       await api.set(['site','home'],{title:t,message:msg,teamId:S.cloud.teamId,updatedAt:Date.now()});CL.site={title:t,message:msg};toast('Homepage saved.');render();return}
     if(a==='cl-home-copy'){const url=location.origin+location.pathname.replace(/index\.html$/,'');try{await navigator.clipboard.writeText(url);toast('Homepage address copied.')}catch(e){toast(url)}return}
+    if(a==='cl-switch'){const [id,nm]=v.split('|');switchTo(id,nm);return}
+    if(a==='cl-newteam'){if(!await ask('Set up another team','Start a separate scorebook on this device for another team (for example JV)? '+esc(teamName(0))+' stays here; switch back any time under Your teams.','Set up a team'))return;switchTo(null);return}
     if(a==='cl-pub-copy'){const url=pubUrl(CL.pubId);try{await navigator.clipboard.writeText(url);toast('Link copied.')}catch(e){const i=$('#clPubUrl');if(i){i.focus();i.select()}toast('Select the link and copy it.')}return}
     if(a==='cl-remove'){if(v===CL.user.email)return toast('You can\'t remove yourself here. Ask another co-owner, or use Stop syncing this device.',true);
       if(v===CL.ownerEmail)return toast('The owner can\'t be removed.',true);
@@ -633,7 +654,7 @@ function cloudBox(){
   if(st==='verify')return `<section class="box">${head}<p>We sent a verification link to <b>${esc(u&&u.email)}</b>. Open it (check spam too), then tap <b>I've verified</b>.</p>
     <div class="acts"><button class="pri" data-a="cl-verified">I've verified</button><button data-a="cl-resend">Send the email again</button><button data-a="cl-signout">Sign out</button></div></section>`;
   if(st==='noteam'){const list=CL.teams;return `<section class="box">${head}<p>Signed in as <b>${esc(u.email)}</b>.</p>
-    <h3>Team spaces you belong to</h3>${list===null?'<p class="mut">Looking…</p>':list.length?`<ul class="pl">${list.map(t=>`<li><span><b>${esc(t.name)}</b></span><button class="pri" data-a="cl-join" data-v="${esc(t.id+'|'+t.name)}">Join</button></li>`).join('')}</ul>`:'<p class="mut">None yet. If a coach set one up, ask them to add your email, then tap Look again.</p>'}
+    <h3>Team spaces you belong to</h3>${list===null?'<p class="mut">Looking…</p>':list.length?`<ul class="pl">${list.map(t=>`<li><span><b>${esc(t.name)}</b></span>${S.log.length||S.roster.length?`<button class="pri" data-a="cl-switch" data-v="${esc(t.id+'|'+t.name)}">Open ${esc(t.name)}</button>`:`<button class="pri" data-a="cl-join" data-v="${esc(t.id+'|'+t.name)}">Join</button>`}</li>`).join('')}</ul>`:'<p class="mut">None yet. If a coach set one up, ask them to add your email, then tap Look again.</p>'}
     ${(()=>{const mine=new Set((list||[]).map(t=>t.id)),req=S.cloud.requested||{},d=(CL.dir||[]).filter(t=>!mine.has(t.teamId));if(!d.length)return '';
       return `<h3>Ask to join a team</h3><p class="mut">The owner approves each request in the app. Tell them who you are:</p><div class="acts"><input id="reqNote" placeholder="Your name and role, e.g. Assistant coach" style="flex:1 1 100%"></div>
       <ul class="pl">${d.map(t=>`<li class="mem"><span class="who"><span class="chip" style="background:${esc(isHex(t.color)?t.color:'#888')}"></span><b>${esc(t.name)}</b></span>${req[t.teamId]?`<span class="mut">Request sent (${req[t.teamId]==='viewer'?'view only':'scorekeeper'})</span>`:`<span class="memacts"><button data-a="cl-request" data-v="${esc(t.teamId)}|viewer">Request view only</button><button data-a="cl-request" data-v="${esc(t.teamId)}|scorekeeper">Request scorekeeper</button></span>`}</li>`).join('')}</ul>`})()}
@@ -652,7 +673,9 @@ function cloudBox(){
       <p class="mut">The live game appears there while a scorekeeper has live sharing on, updated about every 3 seconds. Season stats update when a game is saved.</p>`
     :isOwner?`<p class="mut">A link anyone can open without an account: record, season stats, box scores and the live game, with players by jersey number only (no names).</p><div class="acts"><button data-a="cl-pub-on">Make a public team page</button></div>`:'<p class="mut">Off. The owner can turn it on.</p>';
   return `<section class="box">${head}<p>${st==='error'||CL.err?`<b class="flag">${esc(CL.err)}</b>`:st==='connecting'?'Connecting…':navigator.onLine?`<b class="okc">✓ Synced</b>${when?' (last change '+when+')':''}`:'<b>Offline.</b> Changes are kept and sync when the device is back online.'}</p>
-    <p class="mut">Team space <b>${esc(CL.team||teamName(0))}</b> · signed in as ${esc(u.email)} · your access: <b>${ROLE_NAME[r]||''}</b> · ${S.log.length} saved games, ${S.opps.length} saved opponents</p>
+    ${(()=>{const L=(CL.teams||[]);if(!L.length)return '';return `<h3>Your teams</h3><ul class="pl">${L.map(t=>{const cur=t.id===S.cloud.teamId;return `<li class="mem"><span class="who"><b>${esc(t.name)}</b>${cur?' <span class="mut">\u00b7 open now</span>':''}</span>${cur?'':`<span class="memacts"><button class="pri" data-a="cl-switch" data-v="${esc(t.id+'|'+t.name)}">Switch to ${esc(t.name)}</button></span>`}</li>`}).join('')}</ul>
+      <div class="acts"><button data-a="cl-newteam">Set up another team</button></div><p class="mut">Teams follow your account: sign in on any device to see them. Each team keeps its own scorebook on this device, so they never mix and each works offline.</p>`})()}
+    <p class="mut">Team space <b>${esc(CL.team||teamName(0))}</b> \u00b7 signed in as ${esc(u.email)} · your access: <b>${ROLE_NAME[r]||''}</b> · ${S.log.length} saved games, ${S.opps.length} saved opponents</p>
     ${CL.transferTo&&CL.transferTo===u.email?`<div class="viewbar"><span><b>${esc(CL.ownerEmail||'The owner')}</b> offers you ownership of this team space.</span><button class="pri" data-a="cl-transfer-accept">Accept ownership</button></div>`:''}
     ${ro?'<p class="flag" style="font-weight:600">View only: you see the team’s season and live game, but changes made on this device are not shared. Ask the owner if you need to keep score.</p>':''}
     <h3>Live game</h3>
@@ -805,13 +828,16 @@ async function staffCheck(){
   try{STAFF.teams=await PAPI.myTeams(STAFF.user.email)}catch(e){STAFF.teams=null;
     if(!navigator.onLine&&S.cloud.teamId)return staffGo(S.cloud.teamId);   // offline: Firebase still knows who is signed in
     STAFF.teams=[]}
-  if(STAFF.teams.length===1||STAFF.teams.some(t=>t.id===S.cloud.teamId))return staffGo((STAFF.teams.find(t=>t.id===S.cloud.teamId)||STAFF.teams[0]).id);
+  if(STAFF.teams.some(t=>t.id===S.cloud.teamId))return staffGo(S.cloud.teamId);
+  if(STAFF.teams.length===1)return staffGo(STAFF.teams[0].id);
   if(!STAFF.teams.length)try{STAFF.dir=await PAPI.listCol(['directory'])}catch(e){STAFF.dir=[]}
   staffRender();
 }
 function staffGo(teamId){
   if(!S.cloud.config){S.cloud.config=BUILTIN_CFG;S.cloud.off=false}
   S.cloud.authEmail=STAFF.user.email;
+  const blank=!S.log.length&&!S.roster.length&&!S.g.t[0].players.length;
+  if(teamId===null||(teamId&&S.cloud.teamId!==teamId&&(S.cloud.teamId||!blank))){S.ui.welcomed=true;saveLocal();return switchTo(teamId)}
   if(teamId&&S.cloud.teamId!==teamId){S.cloud.teamId=teamId;S.cloud.hashes={}}
   S.ui.tab='score';S.ui.welcomed=true;saveLocal();openApp();
 }
@@ -851,7 +877,7 @@ document.addEventListener('click',async e=>{
     else if(a==='verified'){const u=await PAPI.reload();STAFF.user=u;if(!u||!u.verified){toast('Not verified yet. Open the link in the email first.',true);return}staffRender();await staffCheck()}
     else if(a==='signout'){await PAPI.signOut()}
     else if(a==='go')staffGo(v);
-    else if(a==='newteam'){S.cloud.teamId=null;S.cloud.hashes={};staffGo(null)}
+    else if(a==='newteam')staffGo(null);
     else if(a==='recheck'){STAFF.teams=null;staffRender();await staffCheck()}
     else if(a==='request'){const [tid,want]=v.split('|');await PAPI.set(['teams',tid,'requests',STAFF.user.uid],{email:STAFF.user.email,want,note:val('stNote').slice(0,200),at:Date.now()});
       S.cloud.requested=Object.assign({},S.cloud.requested,{[tid]:want});saveLocal();staffRender();toast('Request sent. When the owner approves it, tap Check again.')}
@@ -876,6 +902,13 @@ function teamPer(k,p,c){let v=0;for(const pl of T(k).players){const r=st(pl.id,k
 function teamTot(k,c){let v=0;for(let p=0;p<5;p++)v+=teamPer(k,p,c);return v}
 function rowClean(id,k){return st(id,k).every(r=>r.every(v=>!v))}
 const sortPl=arr=>arr.slice().sort((a,b)=>(+a.num)-(+b.num)||String(a.num).localeCompare(String(b.num)));
+function rosterMissing(){const g=S.g,have=new Set(g.t[0].players.map(p=>String(p.name).trim().toLowerCase()));return S.roster.filter(r=>r&&r.name&&!have.has(String(r.name).trim().toLowerCase()))}
+function rosterToGame(){
+  const g=S.g,t=g.t[0];let n=0;
+  for(const r of rosterMissing()){if(t.players.length>=15)break;t.players.push({id:'p'+(g.nid++),num:String(r.num??''),name:r.name});n++}
+  if(n){const v=VIEW;VIEW=null;sync(0);VIEW=v}
+  return n;
+}
 function sync(k){
   const t=T(k),ids=new Set(t.players.map(p=>p.id));
   t.court=t.court.filter(id=>ids.has(id)).slice(0,5);
@@ -1110,6 +1143,14 @@ function editPlayer(k,id,field,val){
 
 // ================= game: save / clear =================
 function boxOf(g){g=clone(g);g.loc=g.loc||'';for(const t of g.t){delete t.undo;delete t.hist;t.pend=[];t.pOut=t.pIn=t.sel=null}return g}
+function forgetCleared(){S.lastCleared=null;if(cloudOn()&&canWrite()&&CL.cleared)CL.api.del([...teamPath(),'live','cleared']).catch(()=>{})}
+async function restoreCleared(){
+  const c=S.lastCleared||(CL.cleared&&{g:CL.cleared,at:CL.cleared.at});if(!c)return;
+  const g=c.g,sc=[0,1].map(k=>g.t[k].players.reduce((a,p)=>a+((g.t[k].st[p.id]||[]).reduce((b,r)=>b+ptsRow(r),0)),0));
+  if(gameHasStats(G())&&!await ask('Replace this game','The game on screen has stats. Replace it with the cleared game? (Save it first if you need it.)','Replace','Cancel',true))return;
+  if(!await ask('Restore cleared game','Bring back '+esc(teamName(0))+' '+sc[0]+' - '+esc(g.opp||'Opponent')+' '+sc[1]+(g.date?' ('+esc(fmtDate(g.date))+')':'')+' with every stat, the opponent roster and the game info?','Restore'))return;
+  S.g=hydrate(g);sync(0);sync(1);forgetCleared();save();render();toast('Game restored.');
+}
 async function saveGame(){
   const g=G(),s=S.settings;
   if(!g.date||!g.opp||!g.ha)return info('Missing game info','<p>Enter the date, opponent and Home/Away on the Game Setup tab first.</p>');
@@ -1124,11 +1165,20 @@ async function saveGame(){
   S.log.push({id:newGameId(),game:n,date:g.date,opp:g.opp,ha:g.ha,tp,op,lines,box:{team:S.settings.team,short:S.settings.short||'',g:boxOf(g)}});
   saveOpp(true);
   for(const p of T(0).players)if(!S.roster.some(r=>r.name.toLowerCase()===p.name.toLowerCase()))S.roster.push({num:p.num,name:p.name});
-  save();render();
+  forgetCleared();save();render();
   info('Game saved','<p>Game '+n+' is in the season record ('+lines.length+' player lines).</p><p class="mut">Next: export it for Excel on the Data tab, then use New game for the next one.</p>');
 }
+const gameHasStats=g=>g.t.some(t=>Object.values(t.st||{}).some(rows=>rows.some(r=>r.some(v=>v))));
+const gameSaved=g=>S.log.some(x=>x.date===g.date&&String(x.opp).toLowerCase()===String(g.opp||'').toLowerCase());
+function clearedCopy(g){g=clone(g);for(const t of g.t){delete t.undo;delete t.hist}return g}
 async function clearGame(){
-  if(!await ask('New game','Clear all stats, the opponent roster and the game info? '+esc(teamName(0))+"'s roster and Home/Away are kept. Save the game first if you haven't.",'Clear game','Cancel',true))return;
+  const cur=G(),risky=gameHasStats(cur)&&!gameSaved(cur);
+  if(risky){
+    if(await ask('This game isn\u2019t saved','This game has stats that aren\u2019t in the season record yet. Save it to the season first?','Save it first','Clear without saving',false)){await saveGame();return}
+    if(!await ask('Clear without saving','Clear it anyway? You can bring it back with Restore cleared game on this tab until the next game is saved.','Clear game','Cancel',true))return;
+  }else if(!await ask('New game','Clear all stats, the opponent roster and the game info? '+esc(teamName(0))+"'s roster and Home/Away are kept.",'Clear game','Cancel',true))return;
+  if(gameHasStats(cur)){S.lastCleared={g:clearedCopy(cur),at:Date.now()};
+    if(cloudOn()&&canWrite())CL.api.set([...teamPath(),'live','cleared'],{json:JSON.stringify(S.lastCleared.g),at:S.lastCleared.at,by:DEVICE}).catch(()=>{})}
   const keep=G();S.g=freshGame(keep);S.g.nid=keep.nid;S.g.date='';sync(0);sync(1);S.ui.team=0;save();render();toast('Ready for a new game.');
 }
 
@@ -1316,6 +1366,7 @@ function vGame(){
      <label>Team bonus at (fouls / period)<input type="number" min="1" max="20" value="${s.bonus}" data-c="sbonus"></label></div>
      <label class="tog"><input type="checkbox" data-a="forcesub" ${s.forceSub!==false?'checked':''}> Fouled-out players must be replaced and can't return</label></div>
      <div><h3 class="h0">Finish</h3><div class="acts"><button class="pri" data-a="savegame">Save game to season</button><button data-a="cleargame">New game (clear)</button></div>
+     ${(()=>{const c=S.lastCleared||(CL.cleared&&{g:CL.cleared,at:CL.cleared.at});if(!c||!c.g)return '';const t=new Date(c.at||Date.now());return `<div class="acts" style="margin-top:8px"><button data-a="restoregame">Restore cleared game${c.g.opp?' vs '+esc(c.g.opp):''} (cleared ${t.toLocaleDateString([], {month:'short',day:'numeric'})} ${t.toLocaleTimeString([], {hour:'numeric',minute:'2-digit'})})</button></div>`})()}
      <p class="mut">Save game adds one line per ${esc(teamName(0))} player to the season record, like Save Game in Excel, and remembers the opponent. New game keeps your roster and Home/Away.</p></div></div></section>`;
   const tagHA=k=>{const h=(g.ha==='Away')===(k===1);return `<span class="ha ${h?'home':'away'}">${h?'Home':'Away'}</span>`};
   const usCard=`<section class="box"><h2><span style="display:flex;align-items:center;gap:12px">${preview(0)} ${tagHA(0)} ${esc(teamName(0))}</span><small>your team · ${T(0).players.length} of 15 players</small></h2>
@@ -1323,7 +1374,7 @@ function vGame(){
      <label>Scoreboard name (optional)<input value="${esc(s.short||'')}" data-c="sshort" maxlength="12" placeholder="Short name"></label></div>
      <h3>Jersey color</h3>${swatches('us',c.us)}
      <h3>Number color</h3>${numCtl('usnum',isHex(c.usNum)?c.usNum:'')}
-     <h3>Roster</h3>${roster(0)}<p class="mut">Adding a player also adds them to the season roster. Renaming updates past games too.</p></section>`;
+     <h3>Roster</h3>${(()=>{const m=rosterMissing();return m.length?`<div class="acts" style="margin-bottom:8px"><button class="pri" data-a="rosterload">Add ${m.length} player${m.length===1?'':'s'} from the team roster</button></div>`:''})()}${roster(0)}<p class="mut">Adding a player also adds them to the season roster. Renaming updates past games too.</p></section>`;
   const oppCard=`<section class="box"><h2><span style="display:flex;align-items:center;gap:12px">${preview(1)} ${tagHA(1)} ${esc(teamName(1))}</span><small>opponent · ${T(1).players.length} of 15 players</small></h2>
      <div class="acts" style="margin-bottom:8px"><select data-c="loadopp" aria-label="Saved opponents"><option value="">${S.opps.length?'Load a saved opponent…':'No saved opponents yet'}</option>${S.opps.map(o=>`<option value="${esc(o.name)}">${esc(o.name)} (${o.players.length})</option>`).join('')}</select>
      <button data-a="saveopp">Save to opponents list</button></div>
@@ -1599,6 +1650,7 @@ document.addEventListener('click',e=>{
   if(a==='viewexit'){stopWatch();VIEW=null;render();scrollTo(0,0);return}
   if(a==='viewgame'){const x=S.log.find(y=>y.id===v);if(!x||!x.box)return;stopWatch();VIEW={kind:'saved',team:x.box.team,short:x.box.short,g:hydrate(x.box.g),label:'Game '+x.game+' box score, '+fmtDate(x.date)+(x.ha==='Away'?' at ':' vs ')+x.opp};S.ui.tab='summary';S.ui.sumPer=-1;render();scrollTo(0,0);return}
   if(VIEW&&!['tab','team','edteam','edper','sumper','theme'].includes(a)){toast('View only. Tap Back to my game to keep scoring.',true);return}
+  if(a==='rosterload'){const n=rosterToGame();save();render();toast(n?n+' player'+(n===1?'':'s')+' added from the team roster.':'This game already has the whole roster (or 15 players).');return}
   switch(a){
     case 'tab':if(v==='detail'&&S.ui.tab!=='detail'&&G().per>=0)S.ui.edPer=G().per;S.ui.tab=v;save();render();scrollTo(0,0);break;
     case 'team':S.ui.team=+v;save();render();break;
@@ -1634,6 +1686,7 @@ document.addEventListener('click',e=>{
     case 'colreset':S.settings.colors={us:'#d9480f',opp:'#a51d1d',usNum:'',theme:S.settings.colors.theme};delete G().oppColor;delete G().oppNum;save();render();toast('Original colors restored.');break;
     case 'savegame':saveGame();break;
     case 'cleargame':clearGame();break;
+    case 'restoregame':restoreCleared();break;
     case 'delgame':(async()=>{if(await ask('Delete game','Delete Game '+v+' from the season record? (Excel is not changed.)','Delete','Cancel',true)){S.log=S.log.filter(g=>g.game!==+v);save();render();toast('Game '+v+' deleted.')}})();break;
     case 'impx':$('#fileX').click();break;
     case 'expgame':exportGame();break;
@@ -1698,7 +1751,7 @@ if(window.__scorebookAdapter)window.__sbEval=x=>eval(x); // test hook, only with
 // so a signed-in iPad still opens with no internet in the gym. Team data itself is protected by the security rules.
 if(ROUTE)publicMain();
 else if(!S.cloud.authEmail&&!window.__scorebookTestNoWall){location.replace(location.pathname+'#staff');location.reload()}
-else{render();welcome();cloudStart();}
+else{if(!S.g.t[0].players.length&&S.roster.length){rosterToGame();saveLocal()}render();welcome();cloudStart();}
 window.addEventListener('hashchange',()=>{if(ROUTE||/^#(staff|home|teams|pub=|live=)/.test(location.hash))location.reload()});
 if('serviceWorker' in navigator&&location.protocol==='https:'){navigator.serviceWorker.register('sw.js').catch(()=>{})}
 }
