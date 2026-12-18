@@ -238,6 +238,8 @@ a.btn.pri{background:var(--ink);color:var(--card);border-color:var(--ink)}
 .teamcard .dn{display:flex;flex-direction:column;flex:1;min-width:0}.teamcard .dn b{font-size:18px}
 .teamcard .memacts{flex-wrap:wrap;justify-content:flex-end}
 .pickcard{font:inherit;text-align:left;cursor:pointer;width:100%;min-height:0}
+.mthead{display:flex;align-items:center;gap:14px;margin:4px 0 12px}.mtjer{width:64px;height:69px}.mtjer b{font-size:24px;top:36%}
+.mtname{font-size:18px;margin-right:8px}.unsaved{display:inline-block;font-size:12px;font-weight:800;padding:2px 8px;border-radius:999px;background:var(--warnbg);border:1px solid var(--warnline);vertical-align:2px}
 .mtroster li{gap:8px}.mtroster input{min-height:40px}
 .autosw{width:auto!important;padding:0 10px;font-size:13px}
 .teamcard .tag{font-weight:700;font-size:13px;padding:4px 10px;border-radius:999px;background:var(--line)}
@@ -404,6 +406,11 @@ function mtDraft(id){
   let b={};try{b=JSON.parse(t.doc.json||'{}')}catch(e){}
   return{id,open:false,name:t.doc.name||'',short:b.short||'',us:(b.colors&&b.colors.us)||'#888888',usNum:(b.colors&&b.colors.usNum)||'',roster:(b.roster||[]).map(r=>({num:String(r.num??''),name:r.name}))};
 }
+function mtJersey(d){const body=isHex(d.us)?d.us:'#888888',num=isHex(d.usNum)?d.usNum:inkOn(body),edge=readable(body,'#ffffff','#000000');
+  const n=(d.roster.find(r=>r.num)||{num:'00'}).num;
+  return `<span class="mj mtjer" style="color:${num}" title="Preview"><svg viewBox="0 0 100 108" aria-hidden="true"><path class="body" d="${JPATH}" style="fill:${body};stroke:${edge}"/><path class="trim" d="${JTRIM}" style="stroke:${num}"/></svg><b style="color:${num}">${esc(n)}</b></span>`}
+function mtDirty(){const d=MT.d;if(!d||d.isNew)return false;const o=mtDraft(d.id===null?null:d.id);if(!o)return false;
+  const k=x=>JSON.stringify([x.name,x.short,String(x.us).toLowerCase(),String(x.usNum||'').toLowerCase(),x.roster.map(r=>[r.num,r.name])]);return k(o)!==k(d)}
 function mtCapture(){const d=MT.d;if(!d)return;const v=id=>{const e=$('#'+id);return e?e.value:null};
   if(v('mtName')!==null)d.name=v('mtName').trim();if(v('mtShort')!==null)d.short=v('mtShort').trim();
   document.querySelectorAll('[data-mtr]').forEach(e=>{const r=d.roster[+e.dataset.mtr];if(r)r[e.dataset.f]=e.value.trim()})}
@@ -417,17 +424,18 @@ function vMaint(){
   const pick=`<div class="teamlist">${MT.id==='__new'?'<div class="teamcard pickcard cur" style="--tc:#0b62c4"><span class="chip big" style="background:#0b62c4"></span><span class="dn"><b>New team</b><span class="mut">not created yet</span></span></div>':''}${(S.cloud.teamId?[]:[{id:null,name:S.settings.team||'New team',color:S.settings.colors.us,role:'owner'}]).concat(editable).map(t=>`<button class="teamcard pickcard${(t.id||null)===(MT.id||null)?' cur':''}" data-a="mt-pick" data-v="${esc(t.id||'')}" style="--tc:${esc(isHex(t.color)?t.color:'#888')}"><span class="chip big" style="background:${esc(isHex(t.color)?t.color:'#888')}"></span><span class="dn"><b>${esc(t.name)}</b><span class="mut">${ROLE_NAME[t.role]||''}${(t.id||null)===(S.cloud.teamId||null)?' \u00b7 open now':''}</span></span></button>`).join('')}</div>`;
   const editor=!d?`<p class="flag">${navigator.onLine?'Loading this team\u2026':'Editing a team that isn\u2019t open needs the internet. Open it on the Teams tab, or try again online.'}</p>`:`
     ${d.isNew?'<h3 class="h0">New team</h3><p class="mut">Fill in the team, then tap Create team. The team you have open now isn\u2019t affected.</p>':''}
+    <div class="mthead">${mtJersey(d)}<div><b class="mtname">${esc(d.name||(d.isNew?'New team':'Team'))}</b>${!d.isNew&&mtDirty()?'<span class="unsaved">Unsaved changes</span>':''}<div class="mut" style="font-size:13px">Preview of the jersey and number colors</div></div></div>
     <div class="form"><label>Team name<input id="mtName" maxlength="30" value="${esc(d.name)}" placeholder="${d.isNew?'e.g. Glenburn JV':'Team name'}" ${d.isNew?'autofocus':''}></label><label>Scoreboard name (optional)<input id="mtShort" maxlength="12" value="${esc(d.short)}" placeholder="Short name"></label></div>
     <h3>Jersey color</h3><div class="sw">${SWATCH.map(([h,n])=>`<button style="background:${h}" class="${String(d.us).toLowerCase()===h?'on':''}" data-a="mt-color" data-v="${h}" title="${n}" aria-label="${n}"></button>`).join('')}</div>
     <h3>Number color</h3><div class="sw"><button class="${!d.usNum?'on':''} autosw" data-a="mt-num" data-v="">Auto</button>${['#ffffff','#111111','#f2a900','#c8102e','#0b62c4'].map(h=>`<button style="background:${h}" class="${String(d.usNum).toLowerCase()===h?'on':''}" data-a="mt-num" data-v="${h}" aria-label="${h}"></button>`).join('')}</div>
     <h3>Roster <small class="mut">${d.roster.length} player${d.roster.length===1?'':'s'}</small></h3>
     <ul class="pl mtroster">${d.roster.map((r,i)=>`<li><input data-mtr="${i}" data-f="num" value="${esc(r.num)}" inputmode="numeric" maxlength="3" style="width:64px" aria-label="Number"><input data-mtr="${i}" data-f="name" value="${esc(r.name)}" style="flex:1" aria-label="Name"><button data-a="mt-rm" data-v="${i}">Remove</button></li>`).join('')||'<li class="mut">No players yet.</li>'}</ul>
-    <div class="acts"><input id="mtNum" placeholder="#" inputmode="numeric" maxlength="3" style="width:64px;flex:none"><input id="mtNew" placeholder="Player name" style="flex:1"><button data-a="mt-add">Add player</button></div>
+    <div class="acts"><input id="mtNum" placeholder="#" inputmode="numeric" maxlength="3" style="width:64px;flex:none" value="${esc(MT.addNum||'')}"><input id="mtNew" placeholder="Player name" style="flex:1" value="${esc(MT.addName||'')}"><button data-a="mt-add">Add player</button></div>
     <div class="acts" style="margin-top:12px">${d.isNew?'<button class="pri" data-a="mt-create">Create team</button><button data-a="mt-cancel-new">Cancel</button>':`<button class="pri" data-a="mt-save">${!d.id&&d.open?'Save and create team space':'Save changes'}</button><button data-a="mt-reset">Undo changes</button>`}</div>
     <p class="mut">${d.isNew?'Creating it opens the new team on this device and sets up its team space (you become its owner). Add staff, the public page and its first game afterwards.':d.open?'This is the open team: saving also updates Game Setup. New players join the current game; removed players leave it unless they already have stats in it.':'This team isn\u2019t open on this device. Saving updates it for everyone; its public page picks up the new name or colors the next time it\u2019s opened for scoring.'}</p>`;
   const owned=teams.filter(t=>t.role==='owner'),leavable=teams.filter(t=>t.role!=='owner');
   return `<div class="stack">
-    <section class="box"><h2>Edit a team <small>teams where you\u2019re owner, co-owner or scorekeeper</small></h2>${pick}<div style="margin-top:12px">${editor}</div></section>
+    <section class="box"><h2>Edit a team <small>teams where you\u2019re owner, co-owner or scorekeeper</small></h2><p class="mut" style="margin-top:-4px">Tap a team to open it for editing.</p>${pick}<div style="margin-top:12px">${editor}</div></section>
     <section class="box"><h2>New team</h2><p>Starting a JV, girls or other team? It gets its own roster, season, staff and public page.</p>
       ${MT.id==='__new'?'<p class="mut">The new team form is open above.</p>':`<p class="mut">Opens a form above for the team\u2019s name, colors and roster. Nothing changes until you tap Create team.</p><div class="acts"><button class="pri" data-a="cl-newteam">Set up a new team</button>${S.cloud.teamId?'':'<button data-a="cl-cancelnew">Discard this unsaved team</button>'}</div>`}</section>
     ${owned.length?`<section class="box"><h2>Delete a team <small>owners only</small></h2><p class="mut">Permanently deletes the team space for everyone: season, games, box scores, archived seasons, opponents, staff list and public page. To keep its stats, archive the season or export the Game Log first.</p>
@@ -435,6 +443,12 @@ function vMaint(){
     ${leavable.length?`<section class="box"><h2>Leave a team</h2><p class="mut">Takes you off its staff list on every device. The team and its data stay.</p>
       <ul class="pl">${leavable.map(t=>`<li><span><b>${esc(t.name)}</b> <span class="mut">${ROLE_NAME[t.role]||''}</span></span><button data-a="cl-leave-team" data-v="${esc(t.id)}">Leave</button></li>`).join('')}</ul></section>`:''}
   </div>`;
+}
+async function mtOpenAsk(id){
+  const t=mtTeams().find(x=>x.id===id)||{name:'this team'},cur=S.settings.team||'the open team';
+  const lose=mtDirty()?' Your unsaved changes to '+esc(cur)+' will be lost.':'';
+  if(!await ask('Edit '+t.name+'?','Are you sure you want to edit <b>'+esc(t.name)+'</b>? It opens on this device so you can edit it; '+esc(cur)+' stays saved and you can switch back on the Teams tab.'+lose,'Yes','No'))return;
+  MT.id=undefined;MT.d=null;switchTo(id,t.name,{tab:'maint'});
 }
 async function mtCreate(d){if(!d.name)return toast('Give the team a name.',true);
       const roster=d.roster.filter(r=>r.name),nm=roster.map(r=>r.name.toLowerCase());if(new Set(nm).size!==nm.length)return toast('Two players have the same name. Make each name different.',true);
@@ -477,6 +491,7 @@ async function switchTo(teamId,name,opt={}){
   if(!N){N=fresh();N.ui.welcomed=true;N.ui.tab=teamId?'score':'maint';
     if(opt.init){const d=opt.init,cs=N.settings.colors;N.settings.team=d.name;N.settings.short=d.short||'';if(isHex(d.us))cs.us=d.us;cs.usNum=d.usNum||'';N.roster=d.roster.map(r=>({num:r.num,name:r.name}));
       N.g.t[0].players=N.roster.slice(0,15).map(r=>({id:'p'+(N.g.nid++),num:String(r.num),name:r.name}));N.g.t[0].bench=N.g.t[0].players.map(p=>p.id);N.cloud.autoCreate=true}if(name)N.settings.team=name;N.cloud.hashes={};if(!teamId)N.cloud.prevTeam=S.cloud.teamId||null}
+  if(opt.tab)N.ui.tab=opt.tab;
   N.cloud=Object.assign(N.cloud||{},dev,{teamId:teamId||null,live:false});N.settings.colors.theme=theme;
   localStorage.setItem(KEY,JSON.stringify(N));
   location.replace(location.pathname+'#app');location.reload();
@@ -1036,6 +1051,9 @@ document.addEventListener('click',async e=>{
   finally{STAFF.busy=false;b.disabled=false}
 });
 document.addEventListener('keydown',e=>{if(ROUTE&&ROUTE.kind==='staff'&&e.key==='Enter'&&/stEmail|stPw/.test(e.target.id)){const b=$('[data-s=signin],[data-s=create]');if(b)b.click()}});
+document.addEventListener('input',e=>{if(S.ui.tab!=='maint'||!MT.d||!e.target.closest||!e.target.closest('#main'))return;
+  if(e.target.id==='mtNum'){MT.addNum=e.target.value;return}if(e.target.id==='mtNew'){MT.addName=e.target.value;return}if(!/^(mtName|mtShort)$/.test(e.target.id)&&!e.target.dataset.mtr)return;
+  mtCapture();const n=document.querySelector('.mtname');if(n)n.textContent=MT.d.name||'Team';const h=document.querySelector('.mthead div');if(h&&!MT.d.isNew&&!h.querySelector('.unsaved')&&mtDirty())n.insertAdjacentHTML('afterend','<span class="unsaved">Unsaved changes</span>')});
 document.addEventListener('toggle',e=>{if(PUB&&e.target.dataset&&e.target.dataset.g)PUBOPEN=e.target.open?+e.target.dataset.g:(PUBOPEN===+e.target.dataset.g?-1:PUBOPEN)},true);
 function softRender(){const a=document.activeElement;if(a&&/INPUT|TEXTAREA|SELECT/.test(a.tagName)&&$('#main').contains(a)){renderBoard();return}render()}
 
@@ -1850,13 +1868,13 @@ document.addEventListener('click',e=>{
   if(a==='viewgame'){const x=(ARCH?ARCH.log:S.log).find(y=>y.id===v);if(!x||!x.box)return;stopWatch();VIEW={kind:'saved',team:x.box.team,short:x.box.short,g:hydrate(x.box.g),label:(ARCH?ARCH.name+': ':'')+'Game '+x.game+' box score, '+fmtDate(x.date)+(x.ha==='Away'?' at ':' vs ')+x.opp};S.ui.tab='summary';S.ui.sumPer=-1;render();scrollTo(0,0);return}
   if(VIEW&&!['tab','team','edteam','edper','sumper','theme'].includes(a)){toast('View only. Tap Back to my game to keep scoring.',true);return}
   if(a.startsWith('mt-')){
-    if(a==='mt-pick'){mtCapture();MT.id=v||null;MT.d=null;render();return}
+    if(a==='mt-pick'){mtCapture();MT.addNum='';MT.addName='';if(v&&v!==S.cloud.teamId){mtOpenAsk(v);return}MT.id=v||null;MT.d=null;render();return}
     mtCapture();const d=MT.d;if(!d&&a!=='mt-reset')return;
-    if(a==='mt-color'){d.us=v;render();return}
-    if(a==='mt-num'){d.usNum=v;render();return}
+    if(a==='mt-color'){d.us=v;if(d.usNum&&contrast(d.usNum,v)<3)toast('The number color is hard to read on this jersey color. Try Auto.',true);render();return}
+    if(a==='mt-num'){d.usNum=v;if(v&&contrast(v,d.us)<3)toast('That number color is hard to read on this jersey color. Auto picks a readable one.',true);render();return}
     if(a==='mt-rm'){d.roster.splice(+v,1);render();return}
     if(a==='mt-add'){const num=($('#mtNum').value||'').trim(),nm=($('#mtNew').value||'').trim();if(!nm)return toast('Type the player\u2019s name.',true);
-      if(d.roster.length>=15)return toast('15 players is the limit.',true);d.roster.push({num,name:nm});render();setTimeout(()=>{const e=$('#mtNum');if(e)e.focus()},30);return}
+      if(d.roster.length>=15)return toast('15 players is the limit.',true);d.roster.push({num,name:nm});MT.addNum='';MT.addName='';render();setTimeout(()=>{const e=$('#mtNum');if(e)e.focus()},30);return}
     if(a==='mt-reset'){MT.d=null;render();return}
     if(a==='mt-save'){mtSave();return}
     if(a==='mt-cancel-new'){MT.id=undefined;MT.d=null;render();return}
